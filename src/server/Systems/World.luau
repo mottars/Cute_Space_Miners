@@ -53,6 +53,12 @@ local TRUNK_COLOR = Color3.fromRGB(150, 100, 75)
 local SPAWN_COLOR = Color3.fromRGB(255, 245, 250)
 local SPAWN_RADIUS = 5
 
+-- Roblox draws a big ball as a mesh of flat faces, and a coarser one from far
+-- away, so the visible ground can sit about a stud below the true sphere.
+-- Anything standing on the planet reaches this far below the surface so it
+-- never looks like it is floating.
+local SURFACE_SINK = 1.5
+
 -- Decorations stay out of this cone around the north pole (the spawn pad).
 local SPAWN_CLEARANCE_DOT = 0.97
 
@@ -131,12 +137,12 @@ local function buildTree(rng: Random, base: CFrame, parent: Instance)
 	local trunk = newPart(
 		"Trunk",
 		Enum.PartType.Cylinder,
-		Vector3.new(trunkHeight + 1, 1.4, 1.4),
+		Vector3.new(trunkHeight + SURFACE_SINK, 1.4, 1.4),
 		TRUNK_COLOR,
 		Enum.Material.Wood,
 		tree
 	)
-	trunk.CFrame = base * CFrame.new(0, trunkHeight / 2 - 0.5, 0) * CYLINDER_UPRIGHT
+	trunk.CFrame = base * CFrame.new(0, (trunkHeight - SURFACE_SINK) / 2, 0) * CYLINDER_UPRIGHT
 
 	local leafColor = pick(rng, LEAF_COLORS)
 	local crownSize = rng:NextNumber(6, 8.5)
@@ -177,12 +183,12 @@ local function buildFlower(rng: Random, base: CFrame, parent: Instance)
 	local stem = newPart(
 		"Stem",
 		Enum.PartType.Cylinder,
-		Vector3.new(stemHeight, 0.25, 0.25),
+		Vector3.new(stemHeight + SURFACE_SINK, 0.25, 0.25),
 		Color3.fromRGB(70, 170, 70),
 		Enum.Material.SmoothPlastic,
 		parent
 	)
-	stem.CFrame = base * CFrame.new(0, stemHeight / 2, 0) * CYLINDER_UPRIGHT
+	stem.CFrame = base * CFrame.new(0, (stemHeight - SURFACE_SINK) / 2, 0) * CYLINDER_UPRIGHT
 	makeDecorative(stem)
 
 	local head = newPart(
@@ -198,7 +204,7 @@ local function buildFlower(rng: Random, base: CFrame, parent: Instance)
 end
 
 local function buildRock(rng: Random, base: CFrame, parent: Instance)
-	local size = Vector3.new(rng:NextNumber(3, 6), rng:NextNumber(2, 4), rng:NextNumber(3, 6))
+	local size = Vector3.new(rng:NextNumber(3, 6), rng:NextNumber(3, 5), rng:NextNumber(3, 6))
 	local rock = newPart(
 		"Rock",
 		Enum.PartType.Block,
@@ -208,7 +214,7 @@ local function buildRock(rng: Random, base: CFrame, parent: Instance)
 		parent
 	)
 	local tilt = CFrame.Angles(rng:NextNumber(-0.3, 0.3), 0, rng:NextNumber(-0.3, 0.3))
-	rock.CFrame = base * CFrame.new(0, size.Y * 0.25, 0) * tilt
+	rock.CFrame = base * CFrame.new(0, size.Y / 2 - SURFACE_SINK, 0) * tilt
 end
 
 local function buildCrystalCluster(rng: Random, base: CFrame, parent: Instance)
@@ -223,7 +229,7 @@ local function buildCrystalCluster(rng: Random, base: CFrame, parent: Instance)
 		local shard = newPart(
 			"Shard",
 			Enum.PartType.Block,
-			Vector3.new(1, height, 1),
+			Vector3.new(1, height + SURFACE_SINK, 1),
 			color,
 			Enum.Material.Neon,
 			cluster
@@ -232,7 +238,7 @@ local function buildCrystalCluster(rng: Random, base: CFrame, parent: Instance)
 			CFrame.Angles(rng:NextNumber(-0.5, 0.5), index * 2.1, rng:NextNumber(-0.5, 0.5))
 		shard.CFrame = base
 			* lean
-			* CFrame.new(0, height / 2 - 0.5, 0)
+			* CFrame.new(0, (height - SURFACE_SINK) / 2, 0)
 			* CFrame.Angles(0, math.pi / 4, 0)
 	end
 
@@ -265,29 +271,30 @@ local function buildPlanet(planet: PlanetDefinition, parent: Instance): Model
 	decorations.Parent = model
 
 	local rng = Random.new(planet.seed)
-	local function place(count: number, sink: number, build: (Random, CFrame, Instance) -> ())
+	local function place(count: number, build: (Random, CFrame, Instance) -> ())
 		for _ = 1, count do
 			local base = surfaceCFrame(
 				planet,
 				randomSurfaceDirection(rng),
-				-sink,
+				0,
 				rng:NextNumber(0, 2 * math.pi)
 			)
 			build(rng, base, decorations)
 		end
 	end
 
-	place(planet.trees, 0.3, buildTree)
-	place(planet.flowers, 0.1, buildFlower)
-	place(planet.rocks, 0.5, buildRock)
-	place(planet.crystals, 0.3, buildCrystalCluster)
+	place(planet.trees, buildTree)
+	place(planet.flowers, buildFlower)
+	place(planet.rocks, buildRock)
+	place(planet.crystals, buildCrystalCluster)
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "EarthSpawn"
 	spawn.Shape = Enum.PartType.Cylinder
-	spawn.Size = Vector3.new(1, SPAWN_RADIUS * 2, SPAWN_RADIUS * 2)
-	spawn.CFrame = CFrame.new(planet.position + Vector3.yAxis * (planet.radius + 0.3))
-		* CYLINDER_UPRIGHT
+	spawn.Size = Vector3.new(SURFACE_SINK * 2, SPAWN_RADIUS * 2, SPAWN_RADIUS * 2)
+	spawn.CFrame = CFrame.new(
+		planet.position + Vector3.yAxis * (planet.radius + 0.5 - SURFACE_SINK)
+	) * CYLINDER_UPRIGHT
 	spawn.Color = SPAWN_COLOR
 	spawn.Material = Enum.Material.SmoothPlastic
 	spawn.Anchored = true
