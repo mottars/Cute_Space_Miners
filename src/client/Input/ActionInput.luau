@@ -237,6 +237,17 @@ local MENU_BUTTONS: { ButtonSpec } = {
 	},
 }
 
+-- Keyboard keys shown next to the button names on PC.
+local KEY_HINTS: { [string]: string } = {
+	Jump = "Espaço",
+	Attack = "Clique",
+	Dash = "Shift",
+	Mine = "Q",
+	UseItem = "F",
+	Inventory = "B",
+	Journal = "J",
+}
+
 local touchFrame: Frame? = nil
 local buttonsByAction: { [Action]: GuiButton } = {}
 
@@ -279,7 +290,10 @@ local function makeButton(spec: ButtonSpec, parent: Instance): TextButton
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 0.26)
 	label.Position = UDim2.fromScale(0, 0.66)
-	label.Text = spec.label
+	local key = KEY_HINTS[spec.action]
+	label.Text = if key and UserInputService.KeyboardEnabled
+		then `{spec.label} ({key})`
+		else spec.label
 	label.TextScaled = true
 	label.Font = Enum.Font.FredokaOne
 	label.TextColor3 = Color3.new(1, 1, 1)
@@ -317,8 +331,10 @@ local function updateTouchVisibility()
 	local frame = touchFrame
 	if frame then
 		local lastInput = UserInputService:GetLastInputType()
-		frame.Visible = UserInputService.TouchEnabled
-			and (lastInput == Enum.UserInputType.Touch or not UserInputService.KeyboardEnabled)
+		-- Shown on phones and on PC (with the key in the label), so new
+		-- players can see every action; hidden while playing on a gamepad.
+		local onGamepad = lastInput.Name:sub(1, 7) == "Gamepad"
+		frame.Visible = not onGamepad
 	end
 end
 

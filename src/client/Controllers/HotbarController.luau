@@ -119,7 +119,7 @@ local function reposition()
 	end
 end
 
-local function makeSlot(index: number, _parent: Instance): Slot
+local function makeSlot(index: number, parent: Instance): Slot
 	local button = Instance.new("TextButton")
 	button.Name = `Slot{index}`
 	button.LayoutOrder = index
@@ -130,6 +130,7 @@ local function makeSlot(index: number, _parent: Instance): Slot
 	button.AutoButtonColor = true
 	button.Text = ""
 	button.Selectable = false
+	button.Parent = parent
 	Theme.corner(button, UDim.new(0, 12))
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border

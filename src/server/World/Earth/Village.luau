@@ -293,8 +293,56 @@ local function bridge(parent: Instance)
 	end
 
 	local center = Placement.center()
-	local from = Placement.villageGround(a + heading * math.max(bestFirst - 5, 0)).position
-	local to = Placement.villageGround(a + heading * math.min(bestLast + 5, length)).position
+	-- Cross the river straight (across its flow) at the path's crossing,
+	-- from dry bank to dry bank.
+	local crossing = VillagePlan.directionOf(a + heading * ((bestFirst + bestLast) / 2))
+	local nearest: Heightmap.RiverPoint? = nil
+	local nearestDot = -2
+	for _, river in Heightmap.riverPoints(2) do
+		local dot = river.direction:Dot(crossing)
+		if dot > nearestDot then
+			nearest, nearestDot = river, dot
+		end
+	end
+	local across = if nearest
+		then nearest.direction:Cross(nearest.along).Unit
+		else VillagePlan.directionOf(a + heading):Cross(crossing).Unit
+	local middle = if nearest then nearest.direction else crossing
+	local reach = if nearest then nearest.halfWidth + 3 else (bestLast - bestFirst) / 2 + 3
+	local function bank(side: number): Placement.Ground
+		local distance = reach
+		local ground = Placement.ground(Placement.offset(middle, across * side, distance))
+		for _ = 1, 12 do
+			if ground.waterDepth <= 0 then
+				break
+			end
+			distance += 1.5
+			ground = Placement.ground(Placement.offset(middle, across * side, distance))
+		end
+		return ground
+	end
+	local fromGround, toGround = bank(-1), bank(1)
+	-- Both ends at the height of the higher bank, a little above it.
+	local height =
+		math.max((fromGround.position - center).Magnitude, (toGround.position - center).Magnitude)
+	local from = center + (fromGround.position - center).Unit * height
+	local to = center + (toGround.position - center).Unit * height
+	-- Ramps down to each bank, so you can walk on and off.
+	for _, ends in { { fromGround.position, from }, { toGround.position, to } } do
+		if (ends[2] - ends[1]).Magnitude > 0.5 then
+			local mid = (ends[1] + ends[2]) / 2
+			Parts.quiet(
+				Parts.block(
+					parent,
+					"Rampa",
+					Vector3.new(7, 0.6, (ends[2] - ends[1]).Magnitude + 1),
+					CFrame.lookAt(mid, ends[2], (mid - center).Unit),
+					rgb(240, 196, 150),
+					Enum.Material.WoodPlanks
+				)
+			)
+		end
+	end
 	local span = (to - from).Magnitude
 	local segments = math.max(4, math.ceil(span / 3))
 	local arch = math.clamp(span * 0.12, 2, 4)
