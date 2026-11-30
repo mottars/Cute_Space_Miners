@@ -96,7 +96,7 @@ pelo construtor da Terra.
 | `UI/Theme` | Visual dos menus: `panel`, `label`, `button`, `screen`, cores e fonte |
 | `UI/Notify` | Mensagens no topo da tela: `Notify.show(texto, tipo)` |
 | `Controllers/GravityCharacterController` | Andar, pular, dash e nadar na gravidade do planeta |
-| `Controllers/GravityCamera` | Câmera em terceira pessoa com o "para cima" do planeta |
+| `Controllers/GravityCamera` | Câmera em terceira pessoa com o "para cima" do planeta. Para momentos da história: `GravityCamera.shake(forca, segundos)` e `GravityCamera.lookAt(ponto, segundos)` (outros controllers dão `require(script.Parent.GravityCamera)`) |
 | `Controllers/GravityHudController` | Mostra o corpo e a gravidade em g |
 | `Controllers/NotifyController` | Liga o remote `Notify.Show` às mensagens |
 | `Controllers/DevController` | Comandos de teste no chat, só no Studio |

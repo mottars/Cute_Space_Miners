@@ -38,6 +38,15 @@ local pitch = Settings.DefaultPitch
 local distance = Settings.Distance
 local focus: Vector3? = nil
 
+-- Screen shake (from GravityCamera.shake) and a temporary point to look at
+-- (from GravityCamera.lookAt), for story moments.
+local shakeStrength = 0
+local shakeTimeLeft = 0
+local shakeDuration = 1
+local lookTarget: Vector3? = nil
+local lookTimeLeft = 0
+local LOOK_TURN_SPEED = 3
+
 local rotating = false
 local stickInput = Vector2.zero
 
@@ -122,6 +131,25 @@ local function update(dt: number)
 	forward = CFrame.fromAxisAngle(up, -yaw):VectorToWorldSpace(forward)
 	pitch = math.clamp(pitch - tilt, Settings.MinPitch, Settings.MaxPitch)
 
+	-- Turn smoothly toward a story event, if one asked for it.
+	local lookAtPoint = lookTarget
+	if lookAtPoint then
+		lookTimeLeft -= dt
+		if lookTimeLeft <= 0 then
+			lookTarget = nil
+		else
+			local toTarget = lookAtPoint - (root.Position + up * Settings.FocusHeight)
+			local flat = VectorMath.projectOnPlane(toTarget, up)
+			if flat.Magnitude > 1 then
+				local alpha = VectorMath.smoothAlpha(LOOK_TURN_SPEED, dt)
+				forward = VectorMath.tangent(forward:Lerp(flat.Unit, alpha), up)
+				local elevation = math.atan2(toTarget:Dot(up), flat.Magnitude)
+				local wanted = math.clamp(elevation, Settings.MinPitch, Settings.MaxPitch)
+				pitch += (wanted - pitch) * alpha
+			end
+		end
+	end
+
 	local right = forward:Cross(up)
 	local look = CFrame.fromAxisAngle(right, pitch):VectorToWorldSpace(forward)
 
@@ -138,7 +166,18 @@ local function update(dt: number)
 		then current + offset.Unit * math.max(hit.Distance - COLLISION_PADDING, 0.5)
 		else current + offset
 
-	camera.CFrame = CFrame.lookAt(cameraPosition, cameraPosition + look, up)
+	local cameraCFrame = CFrame.lookAt(cameraPosition, cameraPosition + look, up)
+	if shakeTimeLeft > 0 then
+		shakeTimeLeft = math.max(shakeTimeLeft - dt, 0)
+		local amount = shakeStrength * (shakeTimeLeft / shakeDuration)
+		local t = os.clock() * 40
+		cameraCFrame *= CFrame.new(math.noise(t, 0.3) * amount, math.noise(0.7, t) * amount, 0) * CFrame.Angles(
+			0,
+			0,
+			math.noise(t, t) * amount * 0.02
+		)
+	end
+	camera.CFrame = cameraCFrame
 	camera.Focus = CFrame.new(current)
 end
 
@@ -229,6 +268,23 @@ local function onCharacterAdded(character: Model)
 		pitch = Settings.DefaultPitch
 		focus = nil
 	end
+end
+
+-- Shakes the view (an explosion, a giant robot stomping). `strength` is in
+-- studs; it fades out over `duration` seconds.
+function GravityCamera.shake(strength: number, duration: number)
+	if strength >= shakeStrength * (shakeTimeLeft / shakeDuration) then
+		shakeStrength = strength
+		shakeDuration = math.max(duration, 0.05)
+		shakeTimeLeft = shakeDuration
+	end
+end
+
+-- Turns the camera toward a point in the world for a few seconds (the
+-- player can still look around afterwards).
+function GravityCamera.lookAt(point: Vector3, duration: number)
+	lookTarget = point
+	lookTimeLeft = duration
 end
 
 function GravityCamera.start()
