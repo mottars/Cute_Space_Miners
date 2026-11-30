@@ -216,13 +216,16 @@ local function refreshItems()
 			cell.button.Visible = false
 		end
 	end
-	if emptyLabel then
-		emptyLabel.Visible = #ids == 0
+	local empty = emptyLabel
+	if empty then
+		empty.Visible = #ids == 0
 	end
-	if not selectedId or not shown[selectedId] then
-		selectedId = ids[1]
-		if selectedId then
-			selectItem(selectedId)
+	local current = selectedId
+	if not current or not shown[current] then
+		local first = ids[1]
+		selectedId = first
+		if first then
+			selectItem(first)
 			return
 		end
 	end
@@ -231,8 +234,9 @@ end
 
 local function showTab(name: string)
 	currentTab = name
-	if itemsTab then
-		itemsTab.Visible = name == "Itens"
+	local items = itemsTab
+	if items then
+		items.Visible = name == "Itens"
 	end
 	CraftingPanel.setVisible(name == "Construir")
 	for tabName, button in tabButtons do
@@ -246,8 +250,9 @@ local function showTab(name: string)
 end
 
 local function hide()
-	if panel then
-		panel.Visible = false
+	local frame = panel
+	if frame then
+		frame.Visible = false
 	end
 end
 

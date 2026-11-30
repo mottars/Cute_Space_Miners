@@ -226,8 +226,9 @@ function CraftingPanel.setStation(stationId: string)
 		return
 	end
 	selectedStation = stationId
-	if list then
-		list.CanvasPosition = Vector2.zero
+	local scroller = list
+	if scroller then
+		scroller.CanvasPosition = Vector2.zero
 	end
 	CraftingPanel.refresh()
 end
