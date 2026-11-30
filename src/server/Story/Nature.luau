@@ -2,7 +2,8 @@
 -- What the drilling does to nature around the robot:
 --   * trees (tag Tree) fall over one by one: the model tilts to lie on the
 --     ground, gets Felled = true, loses the Tree tag and becomes an OreNode
---     with Resource = "madeira" (that is where wood comes from);
+--     with Resource = "madeira" and NoRespawn = true (that is where wood
+--     comes from);
 --   * animals (tag Animal) get hurt (Hurt = true, Health lowered) and stay
 --     hurt until a player heals them (Gameplay does that with a bandage).
 -- Also tells the story when a hurt animal is healed (Nature.healed), so
@@ -78,6 +79,8 @@ local function fell(tree: Instance, site: Vector3)
 	tree:SetAttribute("Resource", "madeira")
 	tree:SetAttribute("Amount", WOOD_AMOUNT)
 	tree:SetAttribute("MaxAmount", WOOD_AMOUNT)
+	-- Mined out, a fallen tree is gone for good (Gameplay reads NoRespawn).
+	tree:SetAttribute("NoRespawn", true)
 	CollectionService:RemoveTag(tree, Tags.Tree)
 	CollectionService:AddTag(tree, Tags.OreNode)
 end
@@ -129,6 +132,7 @@ function Nature.restoreTrees()
 			tree:SetAttribute("Resource", nil)
 			tree:SetAttribute("Amount", nil)
 			tree:SetAttribute("MaxAmount", nil)
+			tree:SetAttribute("NoRespawn", nil)
 			CollectionService:RemoveTag(tree, Tags.OreNode)
 			CollectionService:AddTag(tree, Tags.Tree)
 		end

@@ -56,6 +56,7 @@ function Props.scrap(ground: Vector3, up: Vector3, parent: Instance): BasePart
 	})
 	part:SetAttribute("Resource", "sucata_alien")
 	part:SetAttribute("Count", 1)
+	part:SetAttribute("NoRespawn", true) -- picked up once, never comes back
 	CollectionService:AddTag(part, Tags.Pickup)
 	task.delay(SCRAP_LIFETIME, function()
 		if part.Parent then
