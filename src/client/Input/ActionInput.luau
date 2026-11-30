@@ -16,6 +16,7 @@
 --   UseItem    F            | L1         | Usar button
 --   Inventory  B            | Select     | Mochila button
 --   Journal    J            | D-pad up   | Ciências button
+--   Map        M            | D-pad down | Mapa button
 --   Hotbar1-5  1..5         |            | (tap the hotbar)
 --   HotbarPrev / HotbarNext | D-pad left / right
 -- Picking things up and talking use ProximityPrompts (E | X | tap).
@@ -44,6 +45,7 @@ export type Action =
 	| "UseItem"
 	| "Inventory"
 	| "Journal"
+	| "Map"
 	| "Hotbar1"
 	| "Hotbar2"
 	| "Hotbar3"
@@ -67,6 +69,8 @@ local KEY_BINDINGS: { [Enum.KeyCode]: Action } = {
 	[Enum.KeyCode.ButtonSelect] = "Inventory",
 	[Enum.KeyCode.J] = "Journal",
 	[Enum.KeyCode.DPadUp] = "Journal",
+	[Enum.KeyCode.M] = "Map",
+	[Enum.KeyCode.DPadDown] = "Map",
 	[Enum.KeyCode.One] = "Hotbar1",
 	[Enum.KeyCode.Two] = "Hotbar2",
 	[Enum.KeyCode.Three] = "Hotbar3",
@@ -84,6 +88,7 @@ local MOUSE_BINDINGS: { [Enum.UserInputType]: Action } = {
 local ALWAYS_ALLOWED: { [Action]: boolean } = {
 	Inventory = true,
 	Journal = true,
+	Map = true,
 }
 
 local ActionInput = {}
@@ -220,6 +225,14 @@ local TOUCH_BUTTONS: { ButtonSpec } = {
 
 local MENU_BUTTONS: { ButtonSpec } = {
 	{
+		action = "Map",
+		label = "Mapa",
+		icon = "🗺️",
+		position = UDim2.new(1, -222, 0, 8),
+		size = 64,
+		color = Color3.fromRGB(140, 225, 170),
+	},
+	{
 		action = "Inventory",
 		label = "Mochila",
 		icon = "🎒",
@@ -246,6 +259,7 @@ local KEY_HINTS: { [string]: string } = {
 	UseItem = "F",
 	Inventory = "B",
 	Journal = "J",
+	Map = "M",
 }
 
 local touchFrame: Frame? = nil

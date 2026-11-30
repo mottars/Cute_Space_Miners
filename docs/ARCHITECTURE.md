@@ -122,6 +122,7 @@ no celular). Um menu que abre com controle define `GuiService.SelectedObject`.
 | `Enemy` | História | `EnemyId`, `Health`, `MaxHealth` | História (combate) |
 | `AlienLandingSite` | Mundo (uma peça marcadora no vale) | nenhum | História |
 | `VillageCenter` | Mundo (uma peça marcadora na praça) | nenhum | Todos |
+| `Home` | Mundo (peça invisível no chão da Sua Casa, na vila) | `Radius` | Jogabilidade só deixa construir estações dentro desse raio |
 
 Pastas no `Workspace` criadas pela Jogabilidade: `HeldItems` (item na mão de cada
 jogador; fica fora do personagem para não pesar no controle de gravidade),
@@ -242,6 +243,16 @@ Cada sistema novo acrescenta aqui os seus, com argumentos e checagens.
 Digite no chat. Um sistema registra os seus no `init()` com
 `DevSystem.register(nome, descrição, function(player, args) ... end)`.
 `/ajuda` lista todos.
+
+Foguete de teste: `/foguete <lugar>` cria um foguete na sua frente; segure E
+para lançar e ele leva você até o lugar (os mesmos pontos do `/ir`). O painel
+🛠️ Adm (só no Studio, à esquerda da tela) tem botões para viajar, chamar o
+foguete, ganhar itens e mudar a história.
+
+Mapa: `ReplicatedStorage.EarthMap` (StringValue criado pelo MapSystem quando o
+mundo fica pronto): uma letra por célula de 5° (`a` = `Heightmap.BIOMES[1]`),
+atributos `Width`, `Height`, `Biomes` e `Places` (JSON). O cliente abre o mapa
+com M, D-pad para baixo ou o botão Mapa.
 
 Sistema Solar: `/ir <lugar>` (nome ou id, sem acento, ou começo único de 3+
 letras: `/ir lua`, `/ir marte`, `/ir sol`, `/ir nave`, `/ir terra`) leva a um

@@ -511,6 +511,8 @@ function Village.build(
 			Buildings.universidade(folder, base, building.width, building.depth, rng)
 		elseif building.kind == "oficina" then
 			Buildings.oficina(folder, base, building.width, building.depth, rng)
+		elseif building.kind == "casa" then
+			Buildings.casa(folder, base, building.width, building.depth, rng)
 		end
 	end
 	for _, at in VillagePlan.HOUSES do

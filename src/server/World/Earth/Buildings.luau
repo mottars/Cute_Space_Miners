@@ -1034,6 +1034,98 @@ function Buildings.oficina(
 	return model
 end
 
+-- The players' house: an enterable home with a bed, a table and a rug.
+-- Workstations (bancada, fornalha...) are built inside it, around the
+-- invisible Home marker.
+function Buildings.casa(
+	parent: Instance,
+	base: CFrame,
+	width: number,
+	depth: number,
+	rng: Random
+): Model
+	local model, floor = Buildings.hall(parent, base, {
+		name = "SuaCasa",
+		label = "SUA CASA",
+		width = width,
+		depth = depth,
+		height = 10,
+		wall = rgb(214, 246, 214),
+		trim = Palette.WHITE,
+		roof = rgb(90, 160, 255),
+		floor = rgb(226, 176, 128),
+		doorWidth = 6,
+		doorHeight = 8,
+	}, rng)
+	local backZ = depth / 2 - WALL
+	local sideX = width / 2 - WALL
+	-- Rug in the middle: the free space for workstations.
+	Parts.quiet(
+		Parts.cylinder(
+			model,
+			"Rug",
+			0.1,
+			math.min(width, depth) * 0.55,
+			floor * CFrame.new(0, 0.06, 0),
+			rgb(255, 190, 210),
+			Enum.Material.Fabric
+		)
+	)
+	-- Bed in the back-left corner.
+	local bed = floor * CFrame.new(-sideX + 2.6, 0, backZ - 3.4)
+	Parts.quiet(
+		Parts.block(
+			model,
+			"Bed",
+			Vector3.new(4.4, 1.4, 6.4),
+			bed * CFrame.new(0, 0.7, 0),
+			rgb(150, 110, 90),
+			Enum.Material.Wood
+		)
+	)
+	Parts.quiet(
+		Parts.block(
+			model,
+			"Blanket",
+			Vector3.new(4.2, 0.5, 4.4),
+			bed * CFrame.new(0, 1.6, -0.9),
+			rgb(120, 180, 255),
+			Enum.Material.Fabric
+		)
+	)
+	Parts.soft(
+		Parts.ball(
+			model,
+			"Pillow",
+			1.6,
+			bed * CFrame.new(0, 1.8, 2.2),
+			Palette.WHITE,
+			Enum.Material.Fabric
+		)
+	)
+	-- Table with a little lamp in the back-right corner.
+	local tableSpot = floor * CFrame.new(sideX - 3, 0, backZ - 3)
+	Parts.quiet(
+		Parts.cylinder(
+			model,
+			"Table",
+			3,
+			4.2,
+			tableSpot * CFrame.new(0, 1.5, 0),
+			rgb(240, 196, 150),
+			Enum.Material.Wood
+		)
+	)
+	Parts.soft(
+		Parts.ball(model, "Vase", 1.1, tableSpot * CFrame.new(0, 3.5, 0), rgb(255, 150, 190))
+	)
+
+	local marker = Parts.marker(model, "HomeArea", floor * CFrame.new(0, 0.2, 0))
+	marker:SetAttribute("Radius", math.min(width, depth) / 2 + 2)
+	CollectionService:AddTag(marker, Tags.Home)
+	return model
+end
+
 -- A closed, cosy house (not enterable). `base`: ground at the middle, the
 -- door facing LookVector.
 function Buildings.house(parent: Instance, base: CFrame, rng: Random, size: number): Model
