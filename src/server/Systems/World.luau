@@ -8,6 +8,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -368,6 +369,15 @@ function World.start()
 	local folder = solarSystem
 	if folder then
 		buildStar(Planets.Sun, Planets.Earth.position, folder)
+	end
+
+	-- Characters wait (CharacterAutoLoads is off in default.project.json)
+	-- until the world exists, so nobody spawns into empty space.
+	Players.CharacterAutoLoads = true
+	for _, player in Players:GetPlayers() do
+		if not player.Character then
+			task.spawn(player.LoadCharacter, player)
+		end
 	end
 end
 

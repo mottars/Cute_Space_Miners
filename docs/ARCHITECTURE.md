@@ -1,0 +1,189 @@
+# Arquitetura do Cute Space Miners
+
+Este arquivo é o contrato entre as partes do jogo. Quem mexe em um sistema
+lê aqui o que os outros sistemas esperam dele. O documento de design (enredo,
+planetas, ciências e itens) fica no Claude Docs; os dados do jogo ficam em
+`src/shared/Data`.
+
+## Pastas e inicialização
+
+| Pasta | Vira no Roblox | O que tem |
+| --- | --- | --- |
+| `src/shared` | `ReplicatedStorage.Shared` | Código e dados usados pelo servidor e pelo cliente |
+| `src/shared/Data` | `ReplicatedStorage.Shared.Data` | `resources.json`, `sciences.json`, `items.json`, `bodies.json` |
+| `src/server` | `ServerScriptService.Server` | Servidor: `Systems/` (carregados sozinhos) e bibliotecas em outras pastas |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` | Cliente: `Controllers/` (carregados sozinhos) e bibliotecas (`Input`, `UI`, `Character`, ...) |
+
+Os scripts `init.server.luau` e `init.client.luau` carregam todo ModuleScript
+filho de `Systems` (servidor) ou `Controllers` (cliente) e chamam, nesta
+ordem, `init()` de todos e depois `start()` de todos (cada `start` em sua
+própria thread). Regras:
+
+- `init()` não depende de outro sistema e não espera nada (sem `WaitForChild`
+  longo). É onde se criam remotes e se registram comandos de teste.
+- `start()` pode usar os outros sistemas e pode esperar.
+- Um sistema usa outro com `require(script.Parent.OutroSistema)`.
+
+## Regras de código
+
+- Todo arquivo começa com `--!strict`. Formatação com StyLua (`stylua src`),
+  lint com Selene (`selene src`), dados conferidos com
+  `python3 tools/validate_data.py`. O CI roda os três e o `rojo build`.
+- Comentários do código em inglês; todo texto que o jogador vê em português,
+  em frases curtas e amigáveis.
+- Nada de `_G`, `shared` ou modelos e áudios de terceiros. O visual é feito
+  com peças (`Ball`, `Cylinder`, `Block`, `Wedge`), Terrain e efeitos
+  (`ParticleEmitter`, `Beam`, `PointLight`). As únicas assets externas são as
+  animações padrão do Roblox.
+- O servidor manda. O cliente só pede; o servidor confere tipo e faixa de
+  cada argumento, distância, cooldown e inventário. Use `Net.rateLimiter`.
+- Sem trabalho por frame desnecessário: IA a 10 Hz, efeitos no cliente,
+  decorações ancoradas com `CanQuery`, `CanTouch` e `CastShadow` desligados
+  quando não precisam.
+- Afinação (números de jogo) fica no topo do módulo de cada sistema.
+  `Config.luau` guarda só o que vários módulos usam.
+
+## Módulos compartilhados (`src/shared`)
+
+| Módulo | Para que serve |
+| --- | --- |
+| `Config` | `Gravity.OneG` (1 g = 110 studs/s²), `Movement` (andar, pulo, dash, nado), `Camera` |
+| `Gravity` | `accelerationAt(pos)`, `upAt(pos, fallback)`, `dominantBody(pos)`, `radiusOf(part)`, `strengthAt(R, gs, k, q, r)`, `findBody(bodyId)`, `getBodies()` |
+| `GameData` | Dados tipados: `resources`, `sciences`, `items`, `bodies` (mapas por id) e listas; `displayName(id)`, `colorOf(id)`, `miningTier(itemId)`, `booksAt(lugar)`, `discoveryOf(recursoId)`, `recipesAt(estacao)` |
+| `SolarLayout` | `compute(sunDirection)` devolve a posição de cada corpo; a Terra fica na origem |
+| `Net` | `Net.event(nome)`, `Net.unreliable(nome)`, `Net.func(nome)`, `Net.rateLimiter(porSegundo)` |
+| `Tags` | Nomes das tags do CollectionService (tabela abaixo) |
+| `Util/Signal` | Eventos entre módulos da mesma máquina: `Signal.new()`, `:Connect`, `:Once`, `:Wait`, `:Fire` |
+| `Util/VectorMath` | `projectOnPlane`, `tangent`, `rotationBetween`, `lookAlong`, `smoothAlpha` |
+| `Util/Surface` | `groundAt(centro, direção, raioDeOnde, params)`, `standingCFrame(pos, up, giro)`, `directionFromLatLon`, `latLonFromDirection` |
+
+### Gravidade e corpos celestes
+
+Cada corpo é uma peça com a tag `GravityBody` no centro do corpo, com os
+atributos `BodyId`, `Radius` (raio médio; na Terra é o nível do mar),
+`SurfaceGravity` (studs/s² = `gravity` do JSON × `Config.Gravity.OneG`),
+`InfluenceRadius` (studs = `influence` × raio), `CoreRadiusFraction` (`core.k`)
+e `CoreDensityRatio` (`core.q`). Dentro do corpo a gravidade segue o modelo de
+duas camadas; dentro de várias esferas de influência, a menor ganha.
+
+A Terra tem o eixo em X: polo norte em +X, polo sul em −X, e a vila no
+equador, em +Y (latitude 0, longitude 0 em `Surface.directionFromLatLon`).
+
+## Cliente (`src/client`)
+
+| Módulo | Para que serve |
+| --- | --- |
+| `Input/ActionInput` | Botões do jogo em PC, controle e celular. `onBegan(acao, fn)`, `onEnded(acao, fn)`, `isDown(acao)`, `block(motivo)` e `unblock(motivo)` enquanto um menu está aberto, `getButton(acao)` |
+| `Character/CharacterState` | Estado do personagem local: `root`, `humanoid`, `up`, `facing`, `gravity`, `grounded`, `swimming`, `dashing`; `addImpulse(v)`, `setSpeedMultiplier(motivo, x)`, `playAction("Slash" ou "Lunge")` |
+| `Character/CharacterAnimator` | Poses (parado, andar, correr, pular, cair, nadar) e golpes |
+| `UI/Theme` | Visual dos menus: `panel`, `label`, `button`, `screen`, cores e fonte |
+| `UI/Notify` | Mensagens no topo da tela: `Notify.show(texto, tipo)` |
+| `Controllers/GravityCharacterController` | Andar, pular, dash e nadar na gravidade do planeta |
+| `Controllers/GravityCamera` | Câmera em terceira pessoa com o "para cima" do planeta |
+| `Controllers/GravityHudController` | Mostra o corpo e a gravidade em g |
+| `Controllers/NotifyController` | Liga o remote `Notify.Show` às mensagens |
+| `Controllers/DevController` | Comandos de teste no chat, só no Studio |
+
+Ações de `ActionInput`: `Jump`, `Dash`, `Attack`, `Mine`, `UseItem`,
+`Inventory`, `Journal`, `Hotbar1` a `Hotbar5`, `HotbarPrev`, `HotbarNext`.
+Pegar e conversar usam `ProximityPrompt` (E no teclado, X no controle, toque
+no celular). Um menu que abre com controle define `GuiService.SelectedObject`.
+
+## Tags e atributos
+
+| Tag | Quem cria | Atributos | Quem usa |
+| --- | --- | --- | --- |
+| `GravityBody` | Mundo | `BodyId`, `Radius`, `SurfaceGravity`, `InfluenceRadius`, `CoreRadiusFraction`, `CoreDensityRatio` | Todos |
+| `OreNode` | Mundo (minérios); História (árvores derrubadas viram `madeira`) | `Resource` (id do recurso), `Amount` (golpes que faltam), `MaxAmount` | Jogabilidade minera |
+| `Pickup` | Mundo | `Resource`, `Count` | Jogabilidade põe o aviso de pegar e faz reaparecer |
+| `Tree` | Mundo | `Felled` (bool) | História derruba algumas |
+| `Book` | Mundo, dentro da escola, biblioteca e universidade | `ScienceId`, `Place` | Jogabilidade põe o aviso de ler e ensina a ciência |
+| `Station` | Jogabilidade (o jogador constrói e coloca) | `StationId` (`bancada`, `fornalha`, `laboratorio`, `estaleiro`), `OwnerUserId` | Jogabilidade |
+| `NpcSpawn` | Mundo | `NpcId` | História cria o NPC ali |
+| `Npc` | História | `NpcId` | História |
+| `Animal` | Mundo (e a IA de passeio) | `Species`, `Health`, `MaxHealth`, `Hurt` | História machuca; Jogabilidade cura com bandagem |
+| `Enemy` | História | `EnemyId`, `Health`, `MaxHealth` | História (combate) |
+| `AlienLandingSite` | Mundo (uma peça marcadora no vale) | nenhum | História |
+| `VillageCenter` | Mundo (uma peça marcadora na praça) | nenhum | Todos |
+
+Os NPCs da vila (`NpcId` dos `NpcSpawn`): `professora` (escola, dá as
+primeiras missões), `bibliotecario` (biblioteca), `cientista` (universidade),
+`ferreira` (oficina perto da praça), `guarda_florestal` (borda da floresta,
+cuida dos animais), `crianca` (brinca na praça).
+
+## APIs de servidor entre sistemas
+
+Cada sistema expõe estas funções e sinais. Quem usa chama com
+`require(script.Parent.<Sistema>)`.
+
+**Mundo**
+
+- `World.isReady(): boolean`, `World.ready: Signal<>` (dispara uma vez, quando
+  o terreno, a vila e os planetas estão prontos e os personagens podem
+  nascer).
+- `World.getBody(bodyId): BasePart?` — a peça `GravityBody` do corpo.
+- `World.groundAt(bodyId, direction): Vector3?` — o chão (terreno ou peças)
+  naquela direção a partir do centro.
+- `World.biomeAt(direction): string` — na Terra: `ocean`, `beach`, `meadow`,
+  `forest`, `desert`, `mountain`, `snow`, `volcano`, `valley`, `village`.
+
+**Jogabilidade**
+
+- `InventorySystem.add(player, id, count): boolean`
+- `InventorySystem.remove(player, id, count): boolean` — tudo ou nada.
+- `InventorySystem.count(player, id): number`
+- `InventorySystem.getEquipped(player): string?` — item do espaço escolhido
+  na barra.
+- `InventorySystem.changed: Signal<Player, string, number>` — jogador, id,
+  quantidade nova.
+- `KnowledgeSystem.knows(player, scienceId): boolean`
+- `KnowledgeSystem.learn(player, scienceId, how): boolean` — `how` é
+  `"book"`, `"discover"`, `"research"` ou `"feat"`.
+- `KnowledgeSystem.addFeat(player, featId, amount)` — por exemplo
+  `"curar_animais"`.
+- `KnowledgeSystem.learned: Signal<Player, string>`
+- `MiningSystem.mined: Signal<Player, string, number>` — jogador, recurso,
+  quantidade.
+- `CraftingSystem.crafted: Signal<Player, string, number>`
+
+**História e combate**
+
+- `StorySystem.getStage(): string` — `"calma"`, `"chegada"`, `"perfurando"`,
+  `"derrotado"`. `StorySystem.stageChanged: Signal<string>`.
+- `CombatSystem.damage(target: Model, amount, attacker: Player?)` — tira vida
+  de um `Enemy` (ou de um animal, se um dia precisar).
+
+## Remotes
+
+Nome no formato `Sistema.Coisa`. O servidor cria todos no `init()`.
+
+| Remote | Direção | Argumentos |
+| --- | --- | --- |
+| `Notify.Show` | servidor → cliente | `text: string, kind: string` |
+| `Dev.Command` | cliente → servidor | `text: string` (só existe no Studio) |
+
+Cada sistema novo acrescenta aqui os seus, com argumentos e checagens.
+
+## Comandos de teste (só no Studio)
+
+Digite no chat. Um sistema registra os seus no `init()` com
+`DevSystem.register(nome, descrição, function(player, args) ... end)`.
+`/ajuda` lista todos.
+
+## Dono de cada arquivo
+
+| Área | Arquivos |
+| --- | --- |
+| Base (CTO) | `src/shared/*.luau`, `src/shared/Util`, `src/client/Input`, `src/client/Character`, `src/client/UI/Theme.luau`, `src/client/UI/Notify.luau`, controllers de gravidade, câmera, HUD de gravidade, notificações e testes, `DevSystem`, `NotifySystem`, `default.project.json`, `docs/` |
+| Mundo | `src/server/Systems/World.luau`, `src/server/World/`, `AnimalSystem`, `LightingSystem`, `src/client/Controllers/SkyController.luau`, `src/client/World/` |
+| Jogabilidade | `InventorySystem`, `KnowledgeSystem`, `MiningSystem`, `PickupSystem`, `CraftingSystem`, `ItemUseSystem`, `src/server/Gameplay/`, `src/client/Gameplay/`, os controllers de HUD, mochila, diário e construção |
+| História e combate | `StorySystem`, `EnemySystem`, `CombatSystem`, `NpcSystem`, `QuestSystem`, `src/server/Story/`, `src/client/Story/`, os controllers de diálogo, missões e combate |
+
+Os dados em `src/shared/Data` podem ser ajustados por qualquer área, sempre
+rodando `python3 tools/validate_data.py` depois.
+
+## Ainda não existe
+
+- Salvar o progresso (DataStore). Por enquanto, sair do jogo zera tudo.
+- Órbitas e voo de foguete (etapa do foguete).
+- Fases de ritmo.
