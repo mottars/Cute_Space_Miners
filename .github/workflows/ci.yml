@@ -25,5 +25,8 @@ jobs:
       - name: Check game data (references and full progression)
         run: python3 tools/validate_data.py
 
+      - name: Check script paths (a wrong WaitForChild freezes the game)
+        run: python3 tools/check_paths.py
+
       - name: Build place
         run: rojo build -o CuteSpaceMiners.rbxlx
