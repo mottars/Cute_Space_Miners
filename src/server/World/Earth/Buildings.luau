@@ -23,7 +23,6 @@ local Buildings = {}
 local rgb = Palette.rgb
 local WALL = 1 -- wall thickness
 local FASCIA = 3.5 -- wall above the ceiling, hiding the roof's underside
-local ROOF_HALF = 4 -- half the height of the rounded roof
 local FLOOR_TOP = 0.5 -- floor height above the ground at the centre
 
 local FIELD_COLORS: { [string]: Color3 } = {
@@ -58,9 +57,10 @@ local function window(model: Model, cframe: CFrame)
 		"Window",
 		Vector3.new(2.6, 3, WALL + 0.3),
 		cframe,
-		Palette.WINDOW,
-		Enum.Material.Neon
+		rgb(170, 215, 255),
+		Enum.Material.Glass
 	)
+	pane.Transparency = 0.35
 	Parts.quiet(pane)
 	Parts.quiet(
 		Parts.block(model, "WindowFrame", Vector3.new(3.3, 3.7, WALL + 0.12), cframe, Palette.WHITE)
@@ -99,6 +99,60 @@ local function flowerBox(model: Model, cframe: CFrame, rng: Random)
 			)
 		)
 	end
+end
+
+-- A pointy gable roof: two sloped halves with rows of tiles, a rounded
+-- ridge and an overhang. The ridge runs along the local X axis; `top` is
+-- the height of the wall tops above `base`.
+local function gableRoof(
+	model: Model,
+	base: CFrame,
+	width: number,
+	depth: number,
+	top: number,
+	color: Color3
+)
+	local reach = depth / 2 + 1.4
+	local rise = math.max(depth * 0.5, 4)
+	local span = width + 2
+	local angle = math.atan2(rise, reach)
+	local slant = math.sqrt(rise * rise + reach * reach)
+	local tile = color:Lerp(rgb(90, 50, 60), 0.22)
+	model:SetAttribute("RoofRise", rise)
+	for side = -1, 1, 2 do
+		-- A wedge is high at its back (+Z): both halves rise to the ridge.
+		local slope = Parts.wedge(
+			model,
+			"Roof",
+			Vector3.new(span, rise, reach),
+			base
+				* CFrame.new(0, top + rise / 2, side * reach / 2)
+				* CFrame.Angles(0, if side > 0 then math.pi else 0, 0),
+			color
+		)
+		Parts.quiet(slope).CastShadow = true
+		-- Rows of tiles along the slope.
+		for row = 1, 4 do
+			local t = (row - 0.45) / 4.2
+			local along = base
+				* CFrame.new(0, top + rise * t, side * reach * (1 - t))
+				* CFrame.Angles(side * angle, 0, 0)
+				* CFrame.new(0, 0.18, 0)
+			Parts.quiet(
+				Parts.block(model, "Tiles", Vector3.new(span + 0.2, 0.35, slant / 5.2), along, tile)
+			)
+		end
+	end
+	Parts.quiet(
+		Parts.cylinder(
+			model,
+			"Ridge",
+			span + 0.6,
+			1.1,
+			base * CFrame.new(0, top + rise, 0) * CFrame.Angles(0, 0, -math.pi / 2),
+			tile:Lerp(Palette.WHITE, 0.25)
+		)
+	)
 end
 
 -- The shell of a building: plinth, floor, walls with a doorway, ceiling, a
@@ -251,14 +305,7 @@ function Buildings.hall(
 			Palette.CREAM
 		)
 	)
-	local roof = Parts.ellipsoid(
-		model,
-		"Roof",
-		Vector3.new(W * 1.42 + 1.5, ROOF_HALF * 2, D * 1.42 + 1.5),
-		base * CFrame.new(0, top, 0),
-		spec.roof
-	)
-	Parts.soft(roof).CastShadow = true
+	gableRoof(model, base, W, D, top, spec.roof)
 
 	for sx = -1, 1, 2 do
 		for sz = -1, 1, 2 do
@@ -293,7 +340,7 @@ function Buildings.hall(
 		Enum.Material.Neon
 	)
 	Parts.soft(lamp)
-	Parts.light(lamp, Palette.WARM_LIGHT, 30, 1.3)
+	Parts.light(lamp, Palette.WARM_LIGHT, 18, 0.55)
 
 	model.PrimaryPart = model:FindFirstChild("Floor") :: BasePart
 	model.Parent = parent
@@ -719,7 +766,10 @@ function Buildings.universidade(
 	)
 
 	-- The observatory dome on the roof, with its telescope.
-	local roofTop = floor * CFrame.new(0, wallTop + 2.5, 3)
+	-- It sits on the ridge of the gable roof.
+	local rise = model:GetAttribute("RoofRise")
+	local ridge = if typeof(rise) == "number" then rise else 0
+	local roofTop = floor * CFrame.new(0, wallTop + ridge - 1, 0)
 	Parts.quiet(
 		Parts.cylinder(model, "Drum", 5, 11, roofTop * CFrame.new(0, 1.5, 0), Palette.WHITE)
 	)
@@ -984,6 +1034,98 @@ function Buildings.oficina(
 	return model
 end
 
+-- The players' house: an enterable home with a bed, a table and a rug.
+-- Workstations (bancada, fornalha...) are built inside it, around the
+-- invisible Home marker.
+function Buildings.casa(
+	parent: Instance,
+	base: CFrame,
+	width: number,
+	depth: number,
+	rng: Random
+): Model
+	local model, floor = Buildings.hall(parent, base, {
+		name = "SuaCasa",
+		label = "SUA CASA",
+		width = width,
+		depth = depth,
+		height = 10,
+		wall = rgb(214, 246, 214),
+		trim = Palette.WHITE,
+		roof = rgb(90, 160, 255),
+		floor = rgb(226, 176, 128),
+		doorWidth = 6,
+		doorHeight = 8,
+	}, rng)
+	local backZ = depth / 2 - WALL
+	local sideX = width / 2 - WALL
+	-- Rug in the middle: the free space for workstations.
+	Parts.quiet(
+		Parts.cylinder(
+			model,
+			"Rug",
+			0.1,
+			math.min(width, depth) * 0.55,
+			floor * CFrame.new(0, 0.06, 0),
+			rgb(255, 190, 210),
+			Enum.Material.Fabric
+		)
+	)
+	-- Bed in the back-left corner.
+	local bed = floor * CFrame.new(-sideX + 2.6, 0, backZ - 3.4)
+	Parts.quiet(
+		Parts.block(
+			model,
+			"Bed",
+			Vector3.new(4.4, 1.4, 6.4),
+			bed * CFrame.new(0, 0.7, 0),
+			rgb(150, 110, 90),
+			Enum.Material.Wood
+		)
+	)
+	Parts.quiet(
+		Parts.block(
+			model,
+			"Blanket",
+			Vector3.new(4.2, 0.5, 4.4),
+			bed * CFrame.new(0, 1.6, -0.9),
+			rgb(120, 180, 255),
+			Enum.Material.Fabric
+		)
+	)
+	Parts.soft(
+		Parts.ball(
+			model,
+			"Pillow",
+			1.6,
+			bed * CFrame.new(0, 1.8, 2.2),
+			Palette.WHITE,
+			Enum.Material.Fabric
+		)
+	)
+	-- Table with a little lamp in the back-right corner.
+	local tableSpot = floor * CFrame.new(sideX - 3, 0, backZ - 3)
+	Parts.quiet(
+		Parts.cylinder(
+			model,
+			"Table",
+			3,
+			4.2,
+			tableSpot * CFrame.new(0, 1.5, 0),
+			rgb(240, 196, 150),
+			Enum.Material.Wood
+		)
+	)
+	Parts.soft(
+		Parts.ball(model, "Vase", 1.1, tableSpot * CFrame.new(0, 3.5, 0), rgb(255, 150, 190))
+	)
+
+	local marker = Parts.marker(model, "HomeArea", floor * CFrame.new(0, 0.2, 0))
+	marker:SetAttribute("Radius", math.min(width, depth) / 2 + 2)
+	CollectionService:AddTag(marker, Tags.Home)
+	return model
+end
+
 -- A closed, cosy house (not enterable). `base`: ground at the middle, the
 -- door facing LookVector.
 function Buildings.house(parent: Instance, base: CFrame, rng: Random, size: number): Model
@@ -1010,34 +1152,8 @@ function Buildings.house(parent: Instance, base: CFrame, rng: Random, size: numb
 		wall
 	)
 	Parts.quiet(body)
-	-- Roof: a pointy gable (two wedges) or a round mushroom cap.
 	local top = 0.4 + wallHeight
-	if rng:NextNumber() < 0.5 then
-		local rise = size * 0.55
-		local reach = half + 1.2
-		for side = -1, 1, 2 do
-			-- A wedge is high at its back (+Z): both halves rise to the ridge.
-			local slope = Parts.wedge(
-				model,
-				"Roof",
-				Vector3.new(size + 1.6, rise, reach),
-				base
-					* CFrame.new(0, top + rise / 2, side * reach / 2)
-					* CFrame.Angles(0, if side > 0 then math.pi else 0, 0),
-				roofColor
-			)
-			Parts.quiet(slope).CastShadow = true
-		end
-	else
-		local roof = Parts.ellipsoid(
-			model,
-			"Roof",
-			Vector3.new(size * 1.45 + 1.5, 7, size * 1.45 + 1.5),
-			base * CFrame.new(0, top + 1.2, 0),
-			roofColor
-		)
-		Parts.soft(roof).CastShadow = true
-	end
+	gableRoof(model, base, size, size, top, roofColor)
 	-- Door, windows, chimney, flower boxes.
 	Parts.quiet(
 		Parts.block(

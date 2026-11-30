@@ -41,7 +41,7 @@ end
 VillagePlan.polar = polar
 
 export type Building = {
-	kind: string, -- "universidade" | "biblioteca" | "oficina" | "escola"
+	kind: string, -- "universidade" | "biblioteca" | "oficina" | "escola" | "casa"
 	at: Vector2, -- centre of the footprint
 	width: number, -- along the front
 	depth: number, -- front to back
@@ -58,6 +58,8 @@ VillagePlan.BUILDINGS = {
 	{ kind = "biblioteca", at = polar(52, 44), width = 22, depth = 18 },
 	{ kind = "oficina", at = polar(128, 42), width = 20, depth = 16 },
 	{ kind = "escola", at = polar(232, 44), width = 26, depth = 20 },
+	-- The players' house, where workstations are built.
+	{ kind = "casa", at = polar(30, 70), width = 22, depth = 18 },
 } :: { Building }
 
 VillagePlan.HOUSE_SIZE = 12
@@ -67,7 +69,14 @@ VillagePlan.HOUSES = {
 	polar(270, 50),
 	polar(322, 50),
 	polar(104, 60),
-	polar(30, 64),
+	polar(64, 72),
+	polar(120, 72),
+	polar(168, 72),
+	polar(192, 72),
+	polar(272, 72),
+	polar(312, 72),
+	polar(0, 88),
+	polar(136, 80),
 } :: { Vector2 }
 
 -- Where the forest ranger waits, at the edge of the forest on the way to

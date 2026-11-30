@@ -336,6 +336,10 @@ local function checkPlayer(player: Player, list: { Danger })
 	end
 end
 
+-- For other dev tools (the test rocket): travels like "/ir <lugar>".
+TravelDevSystem.travel = travel
+TravelDevSystem.findBody = findBody
+
 function TravelDevSystem.init()
 	DevSystem.register(
 		"ir",

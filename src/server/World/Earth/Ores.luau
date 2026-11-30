@@ -66,13 +66,60 @@ local function gem<T>(part: T): T
 end
 
 -- Builds one ore node standing on `ground`.
+-- A fallen log: wood to reuse without cutting living trees.
+local function fallenLog(parent: Instance, ground: Placement.Ground, rng: Random): Model
+	local model = Parts.model(nil, "Tronco_caido")
+	local base = Placement.standing(ground, rng:NextNumber(0, TAU), 0.8, 0)
+	local length = rng:NextNumber(5, 7.5)
+	local thick = rng:NextNumber(1.4, 1.9)
+	local lying = base * CFrame.new(0, thick * 0.4, 0) * CFrame.Angles(math.pi / 2, 0, 0)
+	local log =
+		Parts.cylinder(model, "Log", length, thick, lying, Palette.TRUNK, Enum.Material.Wood)
+	Parts.quiet(log)
+	-- Pale cut ends and a little moss, so it reads as a log from afar.
+	for _, side in { -1, 1 } do
+		Parts.quiet(
+			Parts.cylinder(
+				model,
+				"Ring",
+				0.12,
+				thick * 0.92,
+				lying * CFrame.new(0, side * length / 2, 0),
+				rgb(236, 205, 150),
+				Enum.Material.Wood
+			)
+		)
+	end
+	Parts.quiet(
+		Parts.ball(
+			model,
+			"Moss",
+			thick * 0.7,
+			base * CFrame.new(rng:NextNumber(-1, 1), thick * 0.85, 0),
+			rgb(120, 200, 110),
+			Enum.Material.Grass
+		)
+	)
+	local amount = 4
+	model.PrimaryPart = log
+	model:SetAttribute("Resource", "madeira")
+	model:SetAttribute("Amount", amount)
+	model:SetAttribute("MaxAmount", amount)
+	CollectionService:AddTag(model, Tags.OreNode)
+	model.Parent = parent
+	return model
+end
+
 function Ores.node(parent: Instance, resource: string, ground: Placement.Ground, rng: Random): Model
+	if resource == "madeira" then
+		return fallenLog(parent, ground, rng)
+	end
 	local data = GameData.resources[resource]
 	local rarity = if data then data.rarity else 1
 	local look: Look = LOOKS[resource] or { kind = "speck" }
 	local color = GameData.colorOf(resource)
 	local diameter = 2.4 + rarity * 0.7
-	local buried = if resource == "astralita" then 0.45 else 0.28
+	local buried = 0.28
 
 	local model = Parts.model(nil, "Minerio_" .. resource)
 	local base = Placement.standing(ground, rng:NextNumber(0, TAU), 0.5, 0)
@@ -163,6 +210,22 @@ function Ores.node(parent: Instance, resource: string, ground: Placement.Ground,
 		sparkles.Size = NumberSequence.new(0.45, 0)
 		sparkles.Parent = rock
 	end
+	if resource == "astralita" then
+		-- A faint column of light, so the rare crystal can be found from afar.
+		local column = Parts.cylinder(
+			model,
+			"LightColumn",
+			40,
+			0.8,
+			base * CFrame.new(0, 20, 0),
+			rgb(150, 230, 255),
+			Enum.Material.Neon
+		)
+		column.Transparency = 0.6
+		column.CanCollide = false
+		column.CanQuery = false
+		Parts.quiet(column)
+	end
 
 	local amount = 3 + rarity
 	model.PrimaryPart = rock
@@ -187,6 +250,7 @@ type Rule = {
 	river: string?, -- "bank" (dry, beside a river) or "bed" (under its water)
 	minHeight: number?,
 	hot: boolean?, -- only at low latitudes
+	maxSlope: number?, -- degrees (38 by default)
 }
 
 local RULES: { Rule } = {
@@ -210,7 +274,15 @@ local RULES: { Rule } = {
 	{ id = "estanho", count = 10, near = 4, river = "bed" },
 	{ id = "sal", count = 8, around = Layout.SALT_FLAT, degrees = Layout.SALT_FLAT_DEG },
 	{ id = "sal", count = 5, near = 5, biomes = { "beach" } },
-	{ id = "calcario", count = 12, around = Layout.CLIFFS, degrees = Layout.CLIFFS_DEG + 3 },
+	{
+		id = "calcario",
+		count = 12,
+		around = Layout.CLIFFS,
+		degrees = Layout.CLIFFS_DEG + 3,
+		maxSlope = 70,
+	},
+	{ id = "calcario", count = 6, near = 2, biomes = { "mountain", "valley", "beach" } },
+	{ id = "madeira", count = 18, near = 8, biomes = { "forest", "meadow" } },
 	{ id = "gelo", count = 16, biomes = { "snow" } },
 	{ id = "ferro", count = 12, biomes = { "mountain" } },
 	{ id = "quartzo", count = 8, biomes = { "mountain" }, minHeight = 16 },
@@ -315,7 +387,7 @@ local function spotFor(rng: Random, rule: Rule, near: boolean): Placement.Ground
 		radius = radius,
 		minRadius = minRadius,
 		minHeight = rule.minHeight,
-		maxSlope = 38,
+		maxSlope = rule.maxSlope or 38,
 		spacing = 4,
 		margin = 4,
 		tries = if near then 80 else 50,

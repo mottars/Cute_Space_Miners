@@ -27,12 +27,13 @@ end
 function LightingSystem.init()
 	Lighting.ClockTime = 14.5
 	Lighting.GeographicLatitude = 20
-	Lighting.Brightness = 2.6
+	Lighting.Brightness = 2.1
 	Lighting.Ambient = Color3.fromRGB(122, 112, 158)
 	Lighting.OutdoorAmbient = Color3.fromRGB(160, 150, 200)
 	Lighting.ColorShift_Top = Color3.fromRGB(255, 244, 226)
 	Lighting.ColorShift_Bottom = Color3.fromRGB(190, 170, 230)
-	Lighting.EnvironmentDiffuseScale = 0.5
+	Lighting.EnvironmentDiffuseScale = 0.4
+	Lighting.ExposureCompensation = -0.25
 	Lighting.EnvironmentSpecularScale = 0.4
 	Lighting.ShadowSoftness = 0.35
 	Lighting.GlobalShadows = true
@@ -47,14 +48,14 @@ function LightingSystem.init()
 	atmosphere.Haze = 0.8
 
 	local bloom = getOrCreate("BloomEffect", "CuteBloom") :: BloomEffect
-	bloom.Intensity = 0.7
-	bloom.Size = 30
-	bloom.Threshold = 1.5
+	bloom.Intensity = 0.35
+	bloom.Size = 24
+	bloom.Threshold = 2.2
 
 	local colors = getOrCreate("ColorCorrectionEffect", "CuteColors") :: ColorCorrectionEffect
 	colors.Saturation = 0.22
 	colors.Contrast = 0.06
-	colors.Brightness = 0.03
+	colors.Brightness = -0.02
 	colors.TintColor = Color3.fromRGB(255, 250, 246)
 
 	local rays = getOrCreate("SunRaysEffect", "CuteSunRays") :: SunRaysEffect

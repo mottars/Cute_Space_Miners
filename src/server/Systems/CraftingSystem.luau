@@ -106,6 +106,21 @@ local function placementFor(root: BasePart): CFrame
 	return Surface.standingCFrame(ground, spotUp, spin)
 end
 
+-- Workstations are built inside the players' house (a Home marker).
+local function isInsideHome(position: Vector3): boolean
+	for _, home in CollectionService:GetTagged(Tags.Home) do
+		local radius = home:GetAttribute("Radius")
+		if
+			home:IsA("BasePart")
+			and typeof(radius) == "number"
+			and (home.Position - position).Magnitude <= radius
+		then
+			return true
+		end
+	end
+	return false
+end
+
 local function placeStation(player: Player, root: BasePart, item: GameData.Item)
 	local byOwner = placed[player.UserId]
 	if not byOwner then
@@ -168,6 +183,15 @@ local function onCraft(player: Player, itemId: unknown)
 		and not Stations.findNear(item.station, root.Position, Stations.RANGE + DISTANCE_SLACK)
 	then
 		NotifySystem.send(player, `Chegue perto de: {stationName(item.station)}.`, "warning")
+		return
+	end
+
+	if item.category == "estacao" and not isInsideHome(root.Position) then
+		NotifySystem.send(
+			player,
+			`Construa {item.name} dentro da Sua Casa, na vila. 🏠`,
+			"warning"
+		)
 		return
 	end
 

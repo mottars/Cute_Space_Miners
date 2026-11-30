@@ -30,7 +30,7 @@ local Village = require(script:WaitForChild("Village"))
 local Earth = {}
 
 local SLICE = 0.08 -- seconds of work before letting the server breathe
-local PART_BUDGET = 7000
+local PART_BUDGET = 9000
 
 function Earth.build(context: Types.BodyContext)
 	local startedAt = os.clock()

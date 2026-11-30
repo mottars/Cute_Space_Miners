@@ -499,6 +499,47 @@ local function hurtAnimalsForQuest()
 	end
 end
 
+local DRILL_HURT_RADIUS = 16 -- studs from the drill bit
+local DRILL_DAMAGE = 10
+local DRILL_HURT_GAP = 0.75 -- seconds between hits on the same player
+local DRILL_PUSH = 70 -- studs/s, throws the player away from the drill
+local drillHitAt: { [Player]: number } = {}
+
+-- The spinning drill hurts and pushes away anyone who gets too close.
+local function updateDrillDanger()
+	local built = robot
+	if stage ~= "perfurando" or not built then
+		return
+	end
+	local hub = built.drill.PrimaryPart
+	if not hub then
+		return
+	end
+	local drillPosition = hub.Position
+	local now = os.clock()
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+			continue
+		end
+		local offset = root.Position - drillPosition
+		if offset.Magnitude > DRILL_HURT_RADIUS or now < (drillHitAt[player] or 0) then
+			continue
+		end
+		drillHitAt[player] = now + DRILL_HURT_GAP
+		humanoid:TakeDamage(DRILL_DAMAGE)
+		local away = if offset.Magnitude > 0.1 then offset.Unit else Vector3.yAxis
+		root.AssemblyLinearVelocity += away * DRILL_PUSH
+		NotifySystem.send(player, "Cuidado! A broca machuca!", "warning")
+	end
+end
+
+Players.PlayerRemoving:Connect(function(player: Player)
+	drillHitAt[player] = nil
+end)
+
 local function updateNature()
 	if stage ~= "perfurando" then
 		hurtAnimalsForQuest()
@@ -633,6 +674,7 @@ function StorySystem.start()
 		if shieldTimer >= SHIELD_CHECK then
 			shieldTimer = 0
 			updateShields()
+			updateDrillDanger()
 		end
 		slowTimer += dt
 		if slowTimer >= 1 then

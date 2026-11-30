@@ -16,6 +16,7 @@
 --   UseItem    F            | L1         | Usar button
 --   Inventory  B            | Select     | Mochila button
 --   Journal    J            | D-pad up   | Ciências button
+--   Map        M            | D-pad down | Mapa button
 --   Hotbar1-5  1..5         |            | (tap the hotbar)
 --   HotbarPrev / HotbarNext | D-pad left / right
 -- Picking things up and talking use ProximityPrompts (E | X | tap).
@@ -44,6 +45,7 @@ export type Action =
 	| "UseItem"
 	| "Inventory"
 	| "Journal"
+	| "Map"
 	| "Hotbar1"
 	| "Hotbar2"
 	| "Hotbar3"
@@ -67,6 +69,8 @@ local KEY_BINDINGS: { [Enum.KeyCode]: Action } = {
 	[Enum.KeyCode.ButtonSelect] = "Inventory",
 	[Enum.KeyCode.J] = "Journal",
 	[Enum.KeyCode.DPadUp] = "Journal",
+	[Enum.KeyCode.M] = "Map",
+	[Enum.KeyCode.DPadDown] = "Map",
 	[Enum.KeyCode.One] = "Hotbar1",
 	[Enum.KeyCode.Two] = "Hotbar2",
 	[Enum.KeyCode.Three] = "Hotbar3",
@@ -84,6 +88,7 @@ local MOUSE_BINDINGS: { [Enum.UserInputType]: Action } = {
 local ALWAYS_ALLOWED: { [Action]: boolean } = {
 	Inventory = true,
 	Journal = true,
+	Map = true,
 }
 
 local ActionInput = {}
@@ -220,6 +225,14 @@ local TOUCH_BUTTONS: { ButtonSpec } = {
 
 local MENU_BUTTONS: { ButtonSpec } = {
 	{
+		action = "Map",
+		label = "Mapa",
+		icon = "🗺️",
+		position = UDim2.new(1, -222, 0, 8),
+		size = 64,
+		color = Color3.fromRGB(140, 225, 170),
+	},
+	{
 		action = "Inventory",
 		label = "Mochila",
 		icon = "🎒",
@@ -235,6 +248,18 @@ local MENU_BUTTONS: { ButtonSpec } = {
 		size = 64,
 		color = Color3.fromRGB(150, 200, 255),
 	},
+}
+
+-- Keyboard keys shown next to the button names on PC.
+local KEY_HINTS: { [string]: string } = {
+	Jump = "Espaço",
+	Attack = "Clique",
+	Dash = "Shift",
+	Mine = "Q",
+	UseItem = "F",
+	Inventory = "B",
+	Journal = "J",
+	Map = "M",
 }
 
 local touchFrame: Frame? = nil
@@ -279,7 +304,10 @@ local function makeButton(spec: ButtonSpec, parent: Instance): TextButton
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 0.26)
 	label.Position = UDim2.fromScale(0, 0.66)
-	label.Text = spec.label
+	local key = KEY_HINTS[spec.action]
+	label.Text = if key and UserInputService.KeyboardEnabled
+		then `{spec.label} ({key})`
+		else spec.label
 	label.TextScaled = true
 	label.Font = Enum.Font.FredokaOne
 	label.TextColor3 = Color3.new(1, 1, 1)
@@ -317,8 +345,10 @@ local function updateTouchVisibility()
 	local frame = touchFrame
 	if frame then
 		local lastInput = UserInputService:GetLastInputType()
-		frame.Visible = UserInputService.TouchEnabled
-			and (lastInput == Enum.UserInputType.Touch or not UserInputService.KeyboardEnabled)
+		-- Shown on phones and on PC (with the key in the label), so new
+		-- players can see every action; hidden while playing on a gamepad.
+		local onGamepad = lastInput.Name:sub(1, 7) == "Gamepad"
+		frame.Visible = not onGamepad
 	end
 end
 

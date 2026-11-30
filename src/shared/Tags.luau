@@ -44,6 +44,10 @@ return table.freeze({
 	-- marker part in the valley; Story uses it).
 	AlienLandingSite = "AlienLandingSite",
 
+	-- The players' house in the village: an invisible part over its floor
+	-- (owner: World). Attributes: Radius (studs). Stations are built here.
+	Home = "Home",
+
 	-- Centre of the village (owner: World). A part on the ground.
 	VillageCenter = "VillageCenter",
 })
