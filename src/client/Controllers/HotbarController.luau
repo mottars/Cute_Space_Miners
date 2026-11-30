@@ -119,7 +119,7 @@ local function reposition()
 	end
 end
 
-local function makeSlot(index: number, parent: Instance): Slot
+local function makeSlot(index: number, _parent: Instance): Slot
 	local button = Instance.new("TextButton")
 	button.Name = `Slot{index}`
 	button.LayoutOrder = index

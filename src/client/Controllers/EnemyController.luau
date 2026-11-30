@@ -59,7 +59,7 @@ local function updateBar(entry: Tracked)
 end
 
 local function makeBar(
-	model: Model,
+	_model: Model,
 	adornee: BasePart,
 	wide: boolean
 ): (BillboardGui, Frame, TextLabel)

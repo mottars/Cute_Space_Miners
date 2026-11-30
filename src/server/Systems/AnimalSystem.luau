@@ -437,16 +437,16 @@ local function registerCommands()
 				table.insert(names, name)
 			end
 			table.sort(names)
-			local place = Layout.PLACES[args[1] or ""]
+			local target = Layout.PLACES[args[1] or ""]
 			local root = characterRoot(player)
 			local character = player.Character
-			if not place then
+			if not target then
 				return "Lugares: " .. table.concat(names, ", ")
 			end
 			if not root or not character then
 				return "Sem personagem."
 			end
-			local ground = Placement.ground(place)
+			local ground = Placement.ground(target)
 			character:PivotTo(Surface.standingCFrame(ground.position + ground.up * 5, ground.up, 0))
 			return `Bem-vindo: {args[1]}!`
 		end
