@@ -132,6 +132,14 @@ primeiras missões), `bibliotecario` (biblioteca), `cientista` (universidade),
 `ferreira` (oficina perto da praça), `guarda_florestal` (borda da floresta,
 cuida dos animais), `crianca` (brinca na praça).
 
+Atributos do Sistema Solar: o modelo de cada corpo tem `Axis`, `Front`,
+`VisualRadius`, `LandingDirection` e `Built`. O Sol e os gigantes gasosos e de
+gelo têm uma peça `Ground.Mirante` (mirante de vidro flutuante, porque não dá
+para pousar neles). Peças que o cliente anima: `SkySpin`, `SkySpinAxis`,
+`SkySpinCenter` (giram) e `SkyPulse`, `SkyPulseMin`, `SkyPulseMax` (pulsam).
+No cliente, `SkyController.getSpaceFactor()` devolve 0 na Terra de dia e 1 no
+espaço ou à noite; use para apagar névoa e atmosfera.
+
 ## APIs de servidor entre sistemas
 
 Cada sistema expõe estas funções e sinais. Quem usa chama com
@@ -234,6 +242,11 @@ Cada sistema novo acrescenta aqui os seus, com argumentos e checagens.
 Digite no chat. Um sistema registra os seus no `init()` com
 `DevSystem.register(nome, descrição, function(player, args) ... end)`.
 `/ajuda` lista todos.
+
+Sistema Solar: `/ir <lugar>` (nome ou id, sem acento, ou começo único de 3+
+letras: `/ir lua`, `/ir marte`, `/ir sol`, `/ir nave`, `/ir terra`) leva a um
+ponto de pouso iluminado, ou ao mirante quando o corpo não tem chão; `/corpos`
+lista os lugares.
 
 ## Dono de cada arquivo
 
