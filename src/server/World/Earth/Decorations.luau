@@ -306,7 +306,7 @@ function Decorations.build(
 			build = function(ground, random)
 				local size = random:NextNumber(1.6, 3.6)
 				local color = if ground.biome == "volcano" then rgb(120, 100, 130) else nil
-				Flora.rock(rocks, standing(ground, 0.6, size * 0.3), random, size, color)
+				Flora.rock(rocks, standing(ground, 0.6, size * 0.08), random, size, color)
 			end,
 		},
 		{
@@ -319,7 +319,7 @@ function Decorations.build(
 			},
 			build = function(ground, random)
 				local size = random:NextNumber(5, 9)
-				Flora.rock(rocks, standing(ground, 0.4, size * 0.3), random, size, nil)
+				Flora.rock(rocks, standing(ground, 0.4, size * 0.1), random, size, nil)
 			end,
 		},
 

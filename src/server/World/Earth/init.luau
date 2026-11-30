@@ -19,6 +19,7 @@ local Types = require(script.Parent.Parent:WaitForChild("Types"))
 
 local Decorations = require(script:WaitForChild("Decorations"))
 local Heightmap = require(script:WaitForChild("Heightmap"))
+local Layout = require(script:WaitForChild("Layout"))
 local Ores = require(script:WaitForChild("Ores"))
 local Parts = require(script:WaitForChild("Parts"))
 local Pickups = require(script:WaitForChild("Pickups"))
@@ -41,27 +42,72 @@ function Earth.build(context: Types.BodyContext)
 		end
 	end
 
+	-- Each stage is protected: a bug in one must not stop players from
+	-- spawning (World waits for this function before letting them in).
+	local function attempt(label: string, work: () -> ()): boolean
+		local ok, problem = pcall(work)
+		if not ok then
+			warn(`[Earth] {label} failed: {problem}`)
+		end
+		return ok
+	end
+
 	Placement.init(context.center)
-	Heightmap.build(step)
+	local heightmapOk = attempt("heightmap", function()
+		Heightmap.build(step)
+	end)
 	local heightmapDone = os.clock()
 
 	-- Start from empty terrain, whatever the place file had.
 	Workspace.Terrain:Clear()
-	TerrainWriter.applyLook()
-	local terrain = TerrainWriter.write(context.center, step)
+	local chunks, mode = 0, "none"
+	local terrainOk = heightmapOk
+		and attempt("terrain", function()
+			TerrainWriter.applyLook()
+			local stats = TerrainWriter.write(context.center, step)
+			chunks, mode = stats.chunks, stats.mode
+		end)
+	if not terrainOk then
+		-- Plain grass ball, so there is still somewhere to stand.
+		Workspace.Terrain:FillBall(
+			context.center,
+			context.radius + Layout.VILLAGE_HEIGHT,
+			Enum.Material.Grass
+		)
+	end
 	local terrainDone = os.clock()
 
 	local decorations = context.model:FindFirstChild("Decorations") or context.model
 	local pickups = Parts.folder(decorations, "Coletaveis")
 	local partsBefore = Parts.count
-	local trees = Village.build(context.model, decorations, pickups, Random.new(1001))
-	step()
-	local wildTrees = Decorations.build(decorations, pickups, Random.new(2002), step)
-	for _, base in wildTrees do
-		table.insert(trees, base)
+	local trees: { CFrame } = {}
+	local villageOk = attempt("village", function()
+		trees = Village.build(context.model, decorations, pickups, Random.new(1001))
+	end)
+	if not villageOk and not context.model:FindFirstChildWhichIsA("SpawnLocation") then
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Name = "EarthSpawn"
+		spawn.Size = Vector3.new(8, 1, 8)
+		spawn.CFrame = CFrame.new(
+			context.center + Layout.VILLAGE * (context.radius + Layout.VILLAGE_HEIGHT + 0.5)
+		)
+		spawn.Anchored = true
+		spawn.Neutral = true
+		spawn.Duration = 0
+		spawn.Parent = context.model
 	end
-	Ores.build(Parts.folder(decorations, "Minerios"), Random.new(3003), step)
-	Pickups.scatter(pickups, Random.new(4004), trees)
+	step()
+	attempt("decorations", function()
+		for _, base in Decorations.build(decorations, pickups, Random.new(2002), step) do
+			table.insert(trees, base)
+		end
+	end)
+	attempt("ores", function()
+		Ores.build(Parts.folder(decorations, "Minerios"), Random.new(3003), step)
+	end)
+	attempt("pickups", function()
+		Pickups.scatter(pickups, Random.new(4004), trees)
+	end)
 	local parts = Parts.count - partsBefore
 
 	local finished = os.clock()
@@ -70,8 +116,8 @@ function Earth.build(context: Types.BodyContext)
 			"[Earth] heightmap %.1fs, terrain %.1fs (%d chunks, %s), things %.1fs, total %.1fs; %d parts",
 			heightmapDone - startedAt,
 			terrainDone - heightmapDone,
-			terrain.chunks,
-			terrain.mode,
+			chunks,
+			mode,
 			finished - terrainDone,
 			finished - startedAt,
 			parts

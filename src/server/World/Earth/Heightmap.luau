@@ -63,6 +63,7 @@ local waterLevels: { number } = {}
 local biomeIds: { number } = {}
 local materialIds: { number } = {}
 local built = false
+local building = false
 
 Heightmap.minHeight = 0
 Heightmap.maxHeight = 0
@@ -487,10 +488,7 @@ end
 
 -- Samples the height function on the grid. `step` is called often while
 -- working (the caller may yield there); pass nil to run without yielding.
-function Heightmap.build(step: (() -> ())?)
-	if built then
-		return
-	end
+local function buildGrid(step: (() -> ())?)
 	prepareWater()
 
 	local total = 6 * NN
@@ -568,6 +566,27 @@ function Heightmap.build(step: (() -> ())?)
 		end
 	end
 	built = true
+end
+
+function Heightmap.build(step: (() -> ())?)
+	if built then
+		return
+	end
+	if building then
+		-- Another thread is building it (and yields now and then): wait.
+		while building do
+			task.wait()
+		end
+		if built then
+			return
+		end
+	end
+	building = true
+	local ok, problem = pcall(buildGrid, step)
+	building = false
+	if not ok then
+		error(problem, 0)
+	end
 end
 
 function Heightmap.isBuilt(): boolean
