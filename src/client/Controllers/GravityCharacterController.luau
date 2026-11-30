@@ -249,6 +249,10 @@ local function setupCharacter(character: Model)
 				targetUp = -Movement.SwimSinkSpeed
 			end
 			upSpeed += (targetUp - upSpeed) * VectorMath.smoothAlpha(Movement.SwimAcceleration, dt)
+			-- Never sink into the riverbed or the seabed.
+			if hit and hit.Distance < standHeight then
+				upSpeed = math.max(upSpeed, (standHeight - hit.Distance) * Movement.HoverStiffness)
+			end
 			if atSurface and jumpBufferTimer > 0 then
 				upSpeed = Movement.JumpSpeed * WATER_EXIT_JUMP
 				jumpBufferTimer = 0

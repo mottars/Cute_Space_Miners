@@ -72,6 +72,29 @@ local function showName(text: string)
 	end)
 end
 
+-- Things you use with F (UseItem); tools with a mining tier mine with Q.
+local USABLE: { [string]: boolean } = {
+	fruta = true,
+	bandagem = true,
+	muda = true,
+	balde = true,
+	lanterna = true,
+	scanner = true,
+}
+
+-- A short "which key" hint shown with the name of the item in the hand.
+local function hintFor(itemId: string): string
+	local keyboard = UserInputService.KeyboardEnabled
+	if GameData.miningTier(itemId) > 0 then
+		return if keyboard then "  ·  segure Q para minerar" else "  ·  segure Minerar"
+	end
+	local item = GameData.items[itemId]
+	if USABLE[itemId] or (item and (item.category == "arma" or item.category == "traje")) then
+		return if keyboard then "  ·  aperte F para usar" else "  ·  toque em Usar"
+	end
+	return ""
+end
+
 local function refresh()
 	local showKeys = UserInputService.KeyboardEnabled
 	for index, slot in slots do
@@ -97,7 +120,9 @@ local function refresh()
 	local equipped = InventoryState.getEquipped()
 	if equipped ~= lastEquipped then
 		lastEquipped = equipped
-		showName(if equipped then GameData.displayName(equipped) else "Mãos livres")
+		showName(
+			if equipped then GameData.displayName(equipped) .. hintFor(equipped) else "Mãos livres"
+		)
 	end
 end
 

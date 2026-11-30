@@ -119,7 +119,7 @@ function Ores.node(parent: Instance, resource: string, ground: Placement.Ground,
 	local look: Look = LOOKS[resource] or { kind = "speck" }
 	local color = GameData.colorOf(resource)
 	local diameter = 2.4 + rarity * 0.7
-	local buried = if resource == "astralita" then 0.45 else 0.28
+	local buried = 0.28
 
 	local model = Parts.model(nil, "Minerio_" .. resource)
 	local base = Placement.standing(ground, rng:NextNumber(0, TAU), 0.5, 0)
@@ -209,6 +209,22 @@ function Ores.node(parent: Instance, resource: string, ground: Placement.Ground,
 		sparkles.SpreadAngle = Vector2.new(60, 60)
 		sparkles.Size = NumberSequence.new(0.45, 0)
 		sparkles.Parent = rock
+	end
+	if resource == "astralita" then
+		-- A faint column of light, so the rare crystal can be found from afar.
+		local column = Parts.cylinder(
+			model,
+			"LightColumn",
+			40,
+			0.8,
+			base * CFrame.new(0, 20, 0),
+			rgb(150, 230, 255),
+			Enum.Material.Neon
+		)
+		column.Transparency = 0.6
+		column.CanCollide = false
+		column.CanQuery = false
+		Parts.quiet(column)
 	end
 
 	local amount = 3 + rarity
