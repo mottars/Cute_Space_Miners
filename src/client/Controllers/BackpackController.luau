@@ -113,8 +113,9 @@ local function refreshDetail()
 		end
 		table.insert(lines, resource.description)
 		table.insert(lines, `📍 {resource.where} ({Describe.bodies(resource.bodies)})`)
-		if resource.discovers then
-			local science = GameData.sciences[resource.discovers]
+		local discovers = resource.discovers
+		if discovers then
+			local science = GameData.sciences[discovers]
 			if science then
 				local known = KnowledgeState.knows(science.id)
 				table.insert(

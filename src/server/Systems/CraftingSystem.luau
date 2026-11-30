@@ -83,8 +83,9 @@ local function placementFor(root: BasePart): CFrame
 
 	local ignore: { Instance } = { getStationsFolder() }
 	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(ignore, player.Character)
+		local character = player.Character
+		if character then
+			table.insert(ignore, character)
 		end
 	end
 	local held = Workspace:FindFirstChild("HeldItems")

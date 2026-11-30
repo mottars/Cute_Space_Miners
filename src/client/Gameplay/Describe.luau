@@ -92,7 +92,8 @@ function Describe.howToLearn(science: GameData.Science): string
 	if learn.type == "book" then
 		text = `📖 Leia "{learn.book or science.name}" {Describe.placeName(learn.place)}`
 	elseif learn.type == "discover" then
-		local resource = if learn.resource then GameData.resources[learn.resource] else nil
+		local resourceId = learn.resource
+		local resource = if resourceId then GameData.resources[resourceId] else nil
 		if resource then
 			text = `💎 Encontre {resource.name}: {resource.where} ({Describe.bodies(
 				resource.bodies
@@ -141,8 +142,9 @@ function Describe.itemStats(id: string): string
 	if stats.heal then
 		table.insert(lines, `💚 Cura {stats.heal}`)
 	end
-	if stats.collect then
-		table.insert(lines, `🧺 Coleta {GameData.displayName(stats.collect)}`)
+	local collect = stats.collect
+	if collect then
+		table.insert(lines, `🧺 Coleta {GameData.displayName(collect)}`)
 	end
 	if stats.light then
 		table.insert(lines, "🔦 Ilumina")
@@ -153,11 +155,13 @@ function Describe.itemStats(id: string): string
 	if stats.plant then
 		table.insert(lines, "🌱 Planta uma árvore")
 	end
-	if stats.reach then
-		table.insert(lines, `🚀 Leva até: {names(stats.reach)}`)
+	local reach = stats.reach
+	if reach then
+		table.insert(lines, `🚀 Leva até: {names(reach)}`)
 	end
-	if stats.protects then
-		table.insert(lines, `🛡️ Protege de: {table.concat(stats.protects, ", ")}`)
+	local protects = stats.protects
+	if protects then
+		table.insert(lines, `🛡️ Protege de: {table.concat(protects, ", ")}`)
 	end
 	if stats.oxygen then
 		table.insert(lines, `🎈 {stats.oxygen} s de oxigênio`)

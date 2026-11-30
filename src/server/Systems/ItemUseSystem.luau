@@ -171,7 +171,7 @@ local function useBandage(player: Player, root: BasePart)
 		return
 	end
 	local item = GameData.items.bandagem
-	local amount = if item and item.stats.heal then item.stats.heal else BANDAGE_HEAL
+	local amount: number = (if item then item.stats.heal else nil) or BANDAGE_HEAL
 	if not heal(player, amount) then
 		NotifySystem.send(
 			player,
@@ -241,8 +241,9 @@ local function usePlant(player: Player, root: BasePart)
 	local spotUp = Gravity.upAt(spot, up)
 	local ignore: { Instance } = { getPlantedFolder() }
 	for _, other in Players:GetPlayers() do
-		if other.Character then
-			table.insert(ignore, other.Character)
+		local character = other.Character
+		if character then
+			table.insert(ignore, character)
 		end
 	end
 	local held = Workspace:FindFirstChild("HeldItems")

@@ -384,8 +384,9 @@ local function onCharacterAdded(player: Player, character: Model)
 		return
 	end
 	clearHeld(state)
-	if state.characterConnection then
-		state.characterConnection:Disconnect()
+	local previous = state.characterConnection
+	if previous then
+		previous:Disconnect()
 	end
 	-- If the character is destroyed without a respawn, drop the hand model
 	-- too (it is welded to the hand, outside the character).
@@ -394,8 +395,12 @@ local function onCharacterAdded(player: Player, character: Model)
 			clearHeld(state)
 		end
 	end)
+	-- CharacterAdded fires before the character is in the Workspace.
 	local waited = 0
-	while not HeldItemModels.findHand(character) and waited < HAND_WAIT_SECONDS do
+	while
+		waited < HAND_WAIT_SECONDS
+		and (not character:IsDescendantOf(Workspace) or not HeldItemModels.findHand(character))
+	do
 		waited += task.wait(0.2)
 	end
 	if player.Character == character and states[player] == state then
@@ -440,8 +445,9 @@ local function onPlayerRemoving(player: Player)
 	end
 	states[player] = nil
 	clearHeld(state)
-	if state.characterConnection then
-		state.characterConnection:Disconnect()
+	local connection = state.characterConnection
+	if connection then
+		connection:Disconnect()
 	end
 end
 
