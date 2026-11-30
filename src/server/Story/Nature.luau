@@ -72,6 +72,9 @@ local function fell(tree: Instance, site: Vector3)
 		* pivot
 
 	felled[tree] = pivot
+	tree.Destroying:Once(function()
+		felled[tree] = nil
+	end)
 	tree:SetAttribute("FellFrom", pivot)
 	tree:SetAttribute("FelledAt", Workspace:GetServerTimeNow())
 	tree:PivotTo(fallen)

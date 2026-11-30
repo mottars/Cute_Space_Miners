@@ -301,11 +301,10 @@ local function build()
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
-function DialogController.init()
-	chooseRemote = Net.event("Dialog.Choose")
-end
+function DialogController.init() end
 
 function DialogController.start()
+	chooseRemote = Net.event("Dialog.Choose")
 	build()
 	Net.event("Dialog.Show").OnClientEvent:Connect(onShow)
 	Net.event("Dialog.Close").OnClientEvent:Connect(closePanel)

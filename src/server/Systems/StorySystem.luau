@@ -475,8 +475,33 @@ local function updateShields()
 	end
 end
 
+local STRAY_HURT_INTERVAL = 20 -- seconds between hurt animals for late quest players
+local STRAY_HURT_RADIUS = 60
+local nextStrayHurtAt = 0
+
+-- Outside the drilling, a player on the "heal the animals" quest step still
+-- needs hurt animals, or the step could never be finished.
+local function hurtAnimalsForQuest()
+	local clock = os.clock()
+	if clock < nextStrayHurtAt then
+		return
+	end
+	nextStrayHurtAt = clock + STRAY_HURT_INTERVAL
+	for _, player in Players:GetPlayers() do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if
+			player:GetAttribute("QuestStep") == "curar_animais"
+			and root
+			and root:IsA("BasePart")
+		then
+			Nature.hurtAnimals(root.Position, STRAY_HURT_RADIUS)
+		end
+	end
+end
+
 local function updateNature()
 	if stage ~= "perfurando" then
+		hurtAnimalsForQuest()
 		return
 	end
 	local clock = os.clock()

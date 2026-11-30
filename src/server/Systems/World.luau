@@ -151,11 +151,17 @@ function World.start()
 
 	-- The Earth first: players are waiting to spawn on it.
 	local startedAt = os.clock()
-	Earth.build(earth)
+	local ok, err = pcall(Earth.build, earth)
+	if not ok then
+		warn(`[World] Earth build failed: {err}`)
+	end
 	print(`[World] Earth built in {math.floor((os.clock() - startedAt) * 10) / 10}s`)
 
 	startedAt = os.clock()
-	Bodies.buildAll(others)
+	ok, err = pcall(Bodies.buildAll, others)
+	if not ok then
+		warn(`[World] bodies build failed: {err}`)
+	end
 	print(`[World] other bodies built in {math.floor((os.clock() - startedAt) * 10) / 10}s`)
 
 	isReady = true

@@ -97,12 +97,12 @@ local function onHit(
 	end
 end
 
-function CombatController.init()
-	attackRemote = Net.event("Combat.Attack")
-	hitRemote = Net.unreliable("Combat.Hit")
-end
+function CombatController.init() end
 
 function CombatController.start()
+	-- Remotes are looked up in start(): Net.event may wait for the server.
+	attackRemote = Net.event("Combat.Attack")
+	hitRemote = Net.unreliable("Combat.Hit")
 	hitRemote.OnClientEvent:Connect(onHit)
 	ActionInput.onBegan("Attack", attack)
 	-- Holding the button keeps swinging.

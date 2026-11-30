@@ -277,9 +277,16 @@ function EnemySystem.damage(model: Model, amount: number, attacker: Player?): (s
 	local remaining = math.max(health - amount, 0)
 	model:SetAttribute("Health", remaining)
 	if attacker then
-		local set = attackers[model] or {}
+		local set = attackers[model]
+		if not set then
+			set = {}
+			attackers[model] = set
+			-- Cores destroyed by a story reset never die through kill().
+			model.Destroying:Once(function()
+				attackers[model] = nil
+			end)
+		end
 		set[attacker] = true
-		attackers[model] = set
 		local drone = drones[model]
 		if drone and characterOf(attacker) then
 			-- Hit me? Now I chase you.
