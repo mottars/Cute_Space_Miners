@@ -178,7 +178,24 @@ Cada sistema expõe estas funções e sinais. Quem usa chama com
 - `StorySystem.getStage(): string` — `"calma"`, `"chegada"`, `"perfurando"`,
   `"derrotado"`. `StorySystem.stageChanged: Signal<string>`.
 - `CombatSystem.damage(target: Model, amount, attacker: Player?)` — tira vida
-  de um `Enemy` (ou de um animal, se um dia precisar).
+  de um `Enemy` e devolve `"hit"`, `"killed"`, `"blocked"` ou `"ignored"`.
+- `StorySystem.stageIndex(stage?)`, `getSite()` (posição e "para cima" do
+  pouso) e `setStage(stage)` (usado pelo `/historia`).
+- `EnemySystem.died: Signal<Model, string, {Player}>`, `damaged`,
+  `damage`, `stun`, `knockback`, `spawnDrone`, `guard`/`stopGuard`,
+  `clearDrones`, `dronesNear`, `droneCount`, `findEnemy`.
+- `NpcSystem.talked: Signal<Player, string>` e `getNpc(id)`.
+- `QuestSystem.currentStep(player)`, `complete(player, stepId)`, `setStep`,
+  `stepCompleted: Signal<Player, string>`.
+
+Atributos que a História publica: em `Workspace.Story` (`Stage`,
+`StageSince`, `SitePosition`, `SiteUp`, `Pollution`, `PollutionRadius` e o
+buraco de minhoca: `WormholeState`, `WormholeCFrame`, `WormholeRadius`,
+`WormholeSince`); no robô (`LandedAt`, `DefeatedAt`, `DrillSpinning`,
+`Powered`); no jogador, a missão atual (`QuestIndex`, `QuestTitle`,
+`QuestHint`, `QuestCurrent`, `QuestGoal` e outros); nos inimigos
+(`EnemyId` = `drone` ou `nucleo`, `Health`, `MaxHealth`, `State`; os núcleos
+também `Shielded` e `Broken`).
 
 ## Remotes
 
@@ -203,6 +220,12 @@ Nome no formato `Sistema.Coisa`. O servidor cria todos no `init()`.
 | `Crafting.Open` | servidor → cliente | `stationId` (depois de checar a distância do aviso) |
 | `ItemUse.Use` | cliente → servidor | `itemId` (4/s; tem que ser o item na mão; espera própria de cada item) |
 | `ItemUse.Effect` | servidor → cliente | `kind` (`heal`, `plant`, `water`, `scan`), `position?` |
+| `Combat.Attack` | cliente → servidor | `aim: Vector3` (6/s; vetor finito de tamanho 0,5 a 1,5; espera de 0,45 s; o servidor escolhe a arma pelo item na mão e o alvo: corpo a corpo até 9 studs num cone de 100°, à distância até 80 studs, sempre com linha de visão) |
+| `Combat.Hit` | servidor → todos (não confiável) | `target, position, amount, result, from?` |
+| `Enemy.Fx` | servidor → todos (não confiável) | `kind` (`explode`, `spawn`, `zap`, `core`), `position`, `target?` |
+| `Dialog.Show` | servidor → cliente | `{npcId, name, role, color, lines, choices (até 3), token}` |
+| `Dialog.Choose` | cliente → servidor | `token, choice` (0 = tchau; 8/s; o token tem que ser o da conversa aberta; vivo e a até 16 studs do morador) |
+| `Dialog.Close` | servidor → cliente | nenhum |
 
 Cada sistema novo acrescenta aqui os seus, com argumentos e checagens.
 
