@@ -33,6 +33,11 @@
         "StreamingEnabled": false
       }
     },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future"
+      }
+    },
     "TextChatService": {
       "$properties": {
         "ChatVersion": "TextChatService"
