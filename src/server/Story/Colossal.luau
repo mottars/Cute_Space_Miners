@@ -636,10 +636,8 @@ end
 -- body sags forward. It stays in the valley as a landmark.
 function Colossal.powerDown(built: Colossal)
 	for _, descendant in built.model:GetDescendants() do
-		if descendant:IsA("PointLight") then
-			descendant.Enabled = false
-		elseif descendant:IsA("ParticleEmitter") then
-			descendant.Enabled = false
+		if descendant:IsA("PointLight") or descendant:IsA("ParticleEmitter") then
+			(descendant :: any).Enabled = false
 		elseif descendant:IsA("BasePart") and descendant.Material == Enum.Material.Neon then
 			descendant.Material = Enum.Material.SmoothPlastic
 			descendant.Color = descendant.Color:Lerp(COLORS.Dark, 0.65)
