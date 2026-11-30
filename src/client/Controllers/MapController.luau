@@ -265,6 +265,7 @@ local function build()
 	line.Position = UDim2.fromScale(0, 1)
 	line.TextColor3 = Theme.Colors.TextSoft
 	status = line
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
 function MapController.start()

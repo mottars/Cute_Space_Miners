@@ -4,6 +4,7 @@
 -- science and move the story along. Each button sends a chat command to the
 -- server's DevSystem, so it does nothing in a live game.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -30,6 +31,7 @@ local panel: Frame? = nil
 type Shortcut = { text: string, command: string, color: Color3? }
 
 local TOOLS: { Shortcut } = {
+	{ text = "🛡️ Modo deus", command = "/deus" },
 	{ text = "⛏️ Picareta de pedra", command = "/dar picareta_pedra 1" },
 	{ text = "🪵 20 madeira", command = "/dar madeira 20" },
 	{ text = "🪨 20 pedra", command = "/dar pedra 20" },
@@ -150,6 +152,8 @@ local function build(remote: RemoteEvent)
 	for index, item in TOOLS do
 		shortcut(item, index, tools, remote)
 	end
+
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	toggle.Activated:Connect(function()
 		if Menus.isOpen(MENU) then

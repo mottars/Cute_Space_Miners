@@ -66,6 +66,8 @@ local TELEGRAPH_TIME = 0.6 -- the eye glows this long before a zap
 local PATROL_MIN = 26 -- guards patrol a ring this far from home...
 local PATROL_MAX = 44 -- ...to this far
 local LOOSE_PATROL = 14 -- other drones wander this far from home
+local POST_RADIUS = 52 -- guard posts sit on a ring this far from the robot
+local POST_WANDER = 5 -- a guard drifts this far around its post
 local GUARD_MAX = 5
 local GUARD_RESPAWN = 25 -- seconds
 local GUARD_BURST_GAP = 0.9 -- between drones of the first wave
@@ -105,6 +107,8 @@ export type GuardOptions = {
 	spawnPoint: (() -> Vector3)?, -- where new drones appear (default: the patrol ring)
 	maxAlive: number?,
 	respawn: number?,
+	postRadius: number?, -- each drone guards a post on a ring this far from center
+	startDelay: number?, -- seconds before the first drone comes out
 }
 
 type Guard = {
@@ -114,6 +118,8 @@ type Guard = {
 	respawn: number,
 	nextSpawn: number,
 	burst: number,
+	postRadius: number,
+	nextPost: number,
 }
 
 local drones: { [Model]: DroneState } = {}
@@ -490,7 +496,7 @@ local function tickDrone(drone: DroneState, now: number)
 		end
 		if not waypoint and now >= drone.waitUntil then
 			waypoint = if drone.guarded
-				then ringPoint(drone.home, PATROL_MIN, PATROL_MAX)
+				then ringPoint(drone.home, 0, POST_WANDER)
 				else ringPoint(drone.home, 3, LOOSE_PATROL)
 			drone.waypoint = waypoint
 		end
@@ -519,8 +525,10 @@ function EnemySystem.guard(options: GuardOptions)
 		spawnPoint = options.spawnPoint,
 		maxAlive = maxAlive,
 		respawn = options.respawn or GUARD_RESPAWN,
-		nextSpawn = os.clock(),
+		nextSpawn = os.clock() + (options.startDelay or 0),
 		burst = maxAlive,
+		postRadius = options.postRadius or POST_RADIUS,
+		nextPost = 0,
 	}
 end
 
@@ -583,7 +591,12 @@ local function tickGuard(now: number)
 		then spawnPoint()
 		else ringPoint(current.center, PATROL_MIN, PATROL_MAX)
 			+ Ground.up(current.center) * HOVER_HEIGHT
-	EnemySystem.spawnDrone(position, current.center, true)
+	-- Each drone flies to its own post around the center and guards it:
+	-- it chases whoever comes close, then goes back to the post.
+	local angle = current.nextPost * (2 * math.pi / math.max(current.maxAlive, 1))
+	current.nextPost += 1
+	local post = Ground.ring(current.center, current.postRadius, angle)
+	EnemySystem.spawnDrone(position, post, true)
 	if current.burst > 1 then
 		current.burst -= 1
 		current.nextSpawn = now + GUARD_BURST_GAP

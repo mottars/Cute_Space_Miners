@@ -70,7 +70,8 @@ local POLLUTION_RAMP = 20 -- seconds to reach full pollution
 local POLLUTION_FADE = 60 -- seconds to clear after the defeat
 local TREE_INTERVAL = 7 -- seconds between falling trees
 local ANIMAL_INTERVAL = 3
-local SHIELD_RADIUS = 25 -- a drone this close to the robot keeps the shields up
+local SHIELD_RADIUS = 62 -- a drone this close to the robot (at its post) keeps the shields up
+local GUARD_DELAY = 15 -- seconds before the drones come out, to let players get there
 local SHIELD_CHECK = 0.25 -- seconds
 local SHIELD_GRACE = 4 -- shields stay up while the first drones fly out
 local NEARBY_RADIUS = 120 -- players this close to the site hear about the fight
@@ -338,7 +339,7 @@ local function startDrilling()
 		end
 	end
 	shieldsUp = true
-	shieldGraceUntil = os.clock() + SHIELD_GRACE
+	shieldGraceUntil = os.clock() + GUARD_DELAY + SHIELD_GRACE
 	Nature.fellWithin(getSite(), FOOTPRINT_RADIUS)
 	if #extras == 0 then
 		table.insert(extras, Props.rubble(getSite(), siteUp, storyFolder()))
@@ -346,9 +347,13 @@ local function startDrilling()
 	pollutionGoal = 1
 	nextTreeAt = os.clock() + 2
 	nextAnimalAt = os.clock() + 1
-	EnemySystem.guard({ center = getSite(), spawnPoint = hatchPosition })
+	EnemySystem.guard({
+		center = getSite(),
+		spawnPoint = hatchPosition,
+		startDelay = GUARD_DELAY,
+	})
 	NotifySystem.sendAll(
-		"O robô começou a perfurar! A fumaça está machucando a floresta.",
+		`O robô começou a perfurar! Em {GUARD_DELAY} segundos os drones saem para guardar os postos.`,
 		"warning"
 	)
 end
