@@ -111,17 +111,21 @@ no celular). Um menu que abre com controle define `GuiService.SelectedObject`.
 | Tag | Quem cria | Atributos | Quem usa |
 | --- | --- | --- | --- |
 | `GravityBody` | Mundo | `BodyId`, `Radius`, `SurfaceGravity`, `InfluenceRadius`, `CoreRadiusFraction`, `CoreDensityRatio` | Todos |
-| `OreNode` | Mundo (minérios); História (árvores derrubadas viram `madeira`) | `Resource` (id do recurso), `Amount` (golpes que faltam), `MaxAmount` | Jogabilidade minera |
-| `Pickup` | Mundo | `Resource`, `Count` | Jogabilidade põe o aviso de pegar e faz reaparecer |
+| `OreNode` | Mundo (minérios); História (árvores derrubadas viram `madeira`) | `Resource` (id do recurso), `Amount` (golpes que faltam), `MaxAmount`, `Depleted` (posto pela Jogabilidade), `NoRespawn` (opcional: some em vez de voltar) | Jogabilidade minera |
+| `Pickup` | Mundo; História (sucata de drone) | `Resource`, `Count`, `NoRespawn` (opcional) | Jogabilidade põe o aviso de pegar e faz reaparecer |
 | `Tree` | Mundo | `Felled` (bool) | História derruba algumas |
 | `Book` | Mundo, dentro da escola, biblioteca e universidade | `ScienceId`, `Place` | Jogabilidade põe o aviso de ler e ensina a ciência |
 | `Station` | Jogabilidade (o jogador constrói e coloca) | `StationId` (`bancada`, `fornalha`, `laboratorio`, `estaleiro`), `OwnerUserId` | Jogabilidade |
 | `NpcSpawn` | Mundo | `NpcId` | História cria o NPC ali |
 | `Npc` | História | `NpcId` | História |
-| `Animal` | Mundo (e a IA de passeio) | `Species`, `Health`, `MaxHealth`, `Hurt` | História machuca; Jogabilidade cura com bandagem |
+| `Animal` | Mundo (e a IA de passeio) | `Species` (palavra em português, minúscula: `coelho`, `capivara`...), `Health`, `MaxHealth`, `Hurt`, `DisplayName` (opcional) | História machuca; Jogabilidade cura com bandagem |
 | `Enemy` | História | `EnemyId`, `Health`, `MaxHealth` | História (combate) |
 | `AlienLandingSite` | Mundo (uma peça marcadora no vale) | nenhum | História |
 | `VillageCenter` | Mundo (uma peça marcadora na praça) | nenhum | Todos |
+
+Pastas no `Workspace` criadas pela Jogabilidade: `HeldItems` (item na mão de cada
+jogador; fica fora do personagem para não pesar no controle de gravidade),
+`Stations` (estações colocadas) e `PlantedTrees` (mudas plantadas).
 
 Os NPCs da vila (`NpcId` dos `NpcSpawn`): `professora` (escola, dá as
 primeiras missões), `bibliotecario` (biblioteca), `cientista` (universidade),
@@ -164,6 +168,10 @@ Cada sistema expõe estas funções e sinais. Quem usa chama com
 - `MiningSystem.mined: Signal<Player, string, number>` — jogador, recurso,
   quantidade.
 - `CraftingSystem.crafted: Signal<Player, string, number>`
+- Também existem: `InventorySystem.equippedChanged`, `has`, `removeMany`
+  (tudo ou nada), `getAll`, `getHotbar`, `clear`; `KnowledgeSystem.getFeat`,
+  `getKnown`. `KnowledgeSystem.learn` devolve `false` quando falta uma
+  ciência pedida antes.
 
 **História e combate**
 
@@ -180,6 +188,21 @@ Nome no formato `Sistema.Coisa`. O servidor cria todos no `init()`.
 | --- | --- | --- |
 | `Notify.Show` | servidor → cliente | `text: string, kind: string` |
 | `Dev.Command` | cliente → servidor | `text: string` (só existe no Studio) |
+| `Inventory.Sync` | servidor → cliente | `{counts, hotbar[5] ("" = vazio), selected}` |
+| `Inventory.SelectSlot` | cliente → servidor | `slot` (1 a 5; até 12 por segundo) |
+| `Inventory.SetSlot` | cliente → servidor | `slot, id` (`""` limpa; só item que o jogador tem; 6/s) |
+| `Inventory.RequestSync` | cliente → servidor | nenhum (1/s) |
+| `Knowledge.Sync` | servidor → cliente | `{known[], feats{}, pending[]}` |
+| `Knowledge.RequestSync` | cliente → servidor | nenhum (1/s) |
+| `Knowledge.Research` | cliente → servidor | `scienceId` (2/s; ciência de pesquisa, requisitos conhecidos, laboratório a até 16 studs, custo tirado de uma vez) |
+| `Knowledge.Book` | servidor → cliente | `scienceId, learnedNow` |
+| `Knowledge.Learned` | servidor → cliente | `scienceId, how` |
+| `Mining.Hit` | cliente → servidor | um `OreNode` ou um `Vector3` (5/s e 0,3 s entre golpes; a até 15 studs; o nível da ferramenta vem do inventário no servidor; nada de cavar a menos de 70 studs da praça nem na água) |
+| `Mining.Result` | servidor → cliente | `position, resourceId ("" = só poeira), count` |
+| `Crafting.Craft` | cliente → servidor | `itemId` (4/s; ciências, estação a até 16 studs, ingredientes tirados de uma vez) |
+| `Crafting.Open` | servidor → cliente | `stationId` (depois de checar a distância do aviso) |
+| `ItemUse.Use` | cliente → servidor | `itemId` (4/s; tem que ser o item na mão; espera própria de cada item) |
+| `ItemUse.Effect` | servidor → cliente | `kind` (`heal`, `plant`, `water`, `scan`), `position?` |
 
 Cada sistema novo acrescenta aqui os seus, com argumentos e checagens.
 
