@@ -85,16 +85,16 @@ function Earth.build(context: Types.BodyContext)
 		trees = Village.build(context.model, decorations, pickups, Random.new(1001))
 	end)
 	if not villageOk and not context.model:FindFirstChildWhichIsA("SpawnLocation") then
-		local spawn = Instance.new("SpawnLocation")
-		spawn.Name = "EarthSpawn"
-		spawn.Size = Vector3.new(8, 1, 8)
-		spawn.CFrame = CFrame.new(
+		local fallback = Instance.new("SpawnLocation")
+		fallback.Name = "EarthSpawn"
+		fallback.Size = Vector3.new(8, 1, 8)
+		fallback.CFrame = CFrame.new(
 			context.center + Layout.VILLAGE * (context.radius + Layout.VILLAGE_HEIGHT + 0.5)
 		)
-		spawn.Anchored = true
-		spawn.Neutral = true
-		spawn.Duration = 0
-		spawn.Parent = context.model
+		fallback.Anchored = true
+		fallback.Neutral = true
+		fallback.Duration = 0
+		fallback.Parent = context.model
 	end
 	step()
 	attempt("decorations", function()

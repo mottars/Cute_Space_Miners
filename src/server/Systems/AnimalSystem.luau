@@ -229,12 +229,12 @@ local function update(animal: Animal, dt: number, now: number)
 	end
 	animal.timer -= dt
 	if not animal.walking then
+		-- Resting: the targets do not change until it sets off again.
 		if animal.timer <= 0 then
 			animal.walking = true
 			animal.timer = random:NextNumber(2, 5)
 			pickHeading(animal)
 		end
-		place(animal)
 		return
 	end
 	if animal.timer <= 0 then

@@ -124,22 +124,22 @@ local function fountain(parent: Instance, base: CFrame)
 end
 
 local function spawnPad(parent: Instance, base: CFrame)
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name = "EarthSpawn"
-	spawn.Shape = Enum.PartType.Cylinder
-	spawn.Size = Vector3.new(0.8, 8, 8)
+	local pad = Instance.new("SpawnLocation")
+	pad.Name = "EarthSpawn"
+	pad.Shape = Enum.PartType.Cylinder
+	pad.Size = Vector3.new(0.8, 8, 8)
 	-- The cylinder's axis (X) turned to point up; LookVector stays toward
 	-- the fountain, so players arrive looking at it.
-	spawn.CFrame = base * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.pi / 2)
-	spawn.Anchored = true
-	spawn.Neutral = true
-	spawn.Duration = 0
-	spawn.Color = rgb(255, 196, 226)
-	spawn.Material = Enum.Material.SmoothPlastic
-	spawn.TopSurface = Enum.SurfaceType.Smooth
-	spawn.BottomSurface = Enum.SurfaceType.Smooth
-	spawn.CastShadow = false
-	spawn.Parent = parent
+	pad.CFrame = base * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.pi / 2)
+	pad.Anchored = true
+	pad.Neutral = true
+	pad.Duration = 0
+	pad.Color = rgb(255, 196, 226)
+	pad.Material = Enum.Material.SmoothPlastic
+	pad.TopSurface = Enum.SurfaceType.Smooth
+	pad.BottomSurface = Enum.SurfaceType.Smooth
+	pad.CastShadow = false
+	pad.Parent = parent
 	Parts.count += 1
 end
 
