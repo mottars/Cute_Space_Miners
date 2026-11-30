@@ -35,6 +35,7 @@ local Movement = Config.Movement
 local DEFAULT_HIP_HEIGHT = 2 -- R6 avatars report HipHeight 0
 local VOXEL = 4 -- terrain voxel size in studs
 local SURFACE_PROBE = 1.6 -- studs above the body centre checked for water
+local SWIM_TILT = math.rad(70) -- how far the body leans forward while swimming
 local WATER_EXIT_JUMP = 0.8 -- jump strength when leaping out of water
 
 -- Humanoid states that would fight our controller.
@@ -323,6 +324,10 @@ local function setupCharacter(character: Model)
 		end
 		facing = VectorMath.tangent(facing, up)
 		align.CFrame = VectorMath.lookAlong(Vector3.zero, facing, up)
+		if swimming and groundVelocity.Magnitude > 2 then
+			-- Swim lying down, head first, instead of standing up.
+			align.CFrame *= CFrame.Angles(-SWIM_TILT, 0, 0)
+		end
 
 		local groundSpeed = groundVelocity.Magnitude
 		if swimming then
