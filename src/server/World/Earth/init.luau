@@ -15,7 +15,7 @@
 
 local Workspace = game:GetService("Workspace")
 
-local Types = require(script.Parent.Parent:WaitForChild("Types"))
+local Types = require(script.Parent:WaitForChild("Types"))
 
 local Decorations = require(script:WaitForChild("Decorations"))
 local Heightmap = require(script:WaitForChild("Heightmap"))

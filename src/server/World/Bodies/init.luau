@@ -28,7 +28,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local SolarLayout = require(Shared:WaitForChild("SolarLayout"))
 local VectorMath = require(Shared:WaitForChild("Util"):WaitForChild("VectorMath"))
 
-local Types = require(script.Parent.Parent:WaitForChild("Types"))
+local Types = require(script.Parent:WaitForChild("Types"))
 local Build = require(script:WaitForChild("Build"))
 local Comet = require(script:WaitForChild("Comet"))
 local Giants = require(script:WaitForChild("Giants"))
