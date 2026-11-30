@@ -163,7 +163,7 @@ function Props.astralita(ground: Vector3, up: Vector3, parent: Instance): Model
 		if index == 1 then
 			part.CanCollide = true
 			model.PrimaryPart = part
-			Build.light(part, color, 12, 1.5)
+			Build.light(part, color, 18, 2.5)
 		end
 	end
 	oreNode(model, "astralita", CRYSTAL_AMOUNT)

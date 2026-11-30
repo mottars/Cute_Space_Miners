@@ -456,8 +456,18 @@ function Buildings.npcSpawn(parent: Instance, npcId: string, cframe: CFrame): Pa
 end
 
 -- Puts the books of a place on lecterns at the given floor CFrames.
-local function placeBooks(parent: Instance, place: string, spots: { CFrame })
-	local books = GameData.booksAt(place)
+local function placeBooks(
+	parent: Instance,
+	place: string,
+	spots: { CFrame },
+	filter: ((GameData.Science) -> boolean)?
+)
+	local books = {}
+	for _, science in GameData.booksAt(place) do
+		if not filter or filter(science) then
+			table.insert(books, science)
+		end
+	end
 	for index, science in books do
 		local spot = spots[index]
 		if not spot then
@@ -466,6 +476,70 @@ local function placeBooks(parent: Instance, place: string, spots: { CFrame })
 		end
 		Buildings.book(parent, spot, science, place)
 	end
+end
+
+-- A room at the back of a hall behind a locked door. Returns the CFrame of
+-- the middle of the room's floor. The door is a LockedDoor: each player
+-- passes once a villager unlocks it for them (see LockedDoorController).
+local function lockedRoom(
+	model: Model,
+	floor: CFrame,
+	width: number,
+	depth: number,
+	height: number,
+	roomDepth: number,
+	roomId: string,
+	label: string,
+	hint: string
+): CFrame
+	local backZ = depth / 2 - WALL
+	local wallZ = backZ - roomDepth
+	local inner = width - 2 * WALL
+	local doorWidth = 5
+	local doorHeight = 8
+	local segment = (inner - doorWidth) / 2
+	for side = -1, 1, 2 do
+		Parts.quiet(
+			Parts.block(
+				model,
+				"Partition",
+				Vector3.new(segment, height, WALL),
+				floor * CFrame.new(side * (doorWidth / 2 + segment / 2), height / 2, wallZ),
+				Palette.CREAM
+			)
+		)
+	end
+	local lintel = Parts.block(
+		model,
+		"Lintel",
+		Vector3.new(doorWidth, height - doorHeight, WALL),
+		floor * CFrame.new(0, doorHeight + (height - doorHeight) / 2, wallZ),
+		Palette.CREAM
+	)
+	Parts.quiet(lintel)
+	Parts.sign(lintel, Enum.NormalId.Front, label, rgb(90, 70, 140))
+	local door = Parts.block(
+		model,
+		"LockedDoor",
+		Vector3.new(doorWidth, doorHeight, 0.6),
+		floor * CFrame.new(0, doorHeight / 2, wallZ),
+		rgb(150, 100, 70),
+		Enum.Material.Wood
+	)
+	door:SetAttribute("Room", roomId)
+	door:SetAttribute("Hint", hint)
+	CollectionService:AddTag(door, Tags.LockedDoor)
+	Parts.soft(
+		Parts.ball(
+			model,
+			"Lock",
+			0.8,
+			floor * CFrame.new(1.6, doorHeight / 2, wallZ - 0.4),
+			rgb(255, 210, 80),
+			Enum.Material.Metal
+		)
+	)
+	return floor * CFrame.new(0, 0, (wallZ + backZ) / 2)
 end
 
 -- Furniture ------------------------------------------------------------------
@@ -636,7 +710,7 @@ function Buildings.biblioteca(
 		label = "BIBLIOTECA",
 		width = width,
 		depth = depth,
-		height = 11,
+		height = 14,
 		wall = rgb(214, 236, 255),
 		trim = Palette.WHITE,
 		roof = rgb(100, 140, 255),
@@ -662,7 +736,75 @@ function Buildings.biblioteca(
 	for _, x in { -6.5, 6.5 } do
 		bookshelf(model, floor * CFrame.new(x, 0, backZ - 0.9), rng)
 	end
-	desk(model, floor * CFrame.new(0, 0, backZ - 4.2), Vector3.new(6, 2.6, 2.4), rgb(170, 110, 80))
+	-- Two round towers at the front corners, with pointy blue caps.
+	local towerHeight = 14 + 1 + FASCIA + 6
+	for side = -1, 1, 2 do
+		local tower = floor * CFrame.new(side * (width / 2), 0, -depth / 2 + 1)
+		Parts.quiet(
+			Parts.cylinder(
+				model,
+				"Tower",
+				towerHeight,
+				7,
+				tower * CFrame.new(0, towerHeight / 2 - 1, 0),
+				rgb(214, 236, 255)
+			)
+		).CastShadow =
+			true
+		Parts.quiet(
+			Parts.cylinder(
+				model,
+				"TowerRim",
+				1,
+				8,
+				tower * CFrame.new(0, towerHeight - 1, 0),
+				Palette.WHITE
+			)
+		)
+		for step = 0, 3 do
+			Parts.quiet(
+				Parts.cylinder(
+					model,
+					"TowerCap",
+					1.6,
+					7.6 - step * 1.9,
+					tower * CFrame.new(0, towerHeight + step * 1.5, 0),
+					rgb(100, 140, 255)
+				)
+			)
+		end
+		Parts.soft(
+			Parts.ball(
+				model,
+				"TowerTip",
+				1.2,
+				tower * CFrame.new(0, towerHeight + 6.2, 0),
+				rgb(255, 210, 80)
+			)
+		)
+	end
+
+	-- The archive at the back: old maps and the astronomy book, locked
+	-- until the librarian trusts you (after the robot is defeated).
+	local archiveDepth = 8
+	local archive = lockedRoom(
+		model,
+		floor,
+		width,
+		depth,
+		14,
+		archiveDepth,
+		"arquivo",
+		"ARQUIVO 🔒",
+		"O Arquivo está trancado. Quem tem a chave é o bibliotecário."
+	)
+	local hallBack = backZ - archiveDepth
+	desk(
+		model,
+		floor * CFrame.new(0, 0, hallBack - 2.6),
+		Vector3.new(6, 2.6, 2.4),
+		rgb(170, 110, 80)
+	)
 	-- Reading table.
 	desk(model, floor * CFrame.new(3.5, 0, -2), Vector3.new(4, 2.4, 3), rgb(214, 160, 110))
 	-- A little solar system hanging from the ceiling.
@@ -697,11 +839,11 @@ function Buildings.biblioteca(
 	end
 	-- Lecterns face the door: readers stand between them and the door.
 	placeBooks(model, "biblioteca", {
-		floor * CFrame.new(-3.5, 0, 0),
-		floor * CFrame.new(-3.5, 0, 4.5),
-		floor * CFrame.new(0, 0, 1.5),
+		archive,
+		archive * CFrame.new(-3.5, 0, 0),
+		archive * CFrame.new(3.5, 0, 0),
 	})
-	Buildings.npcSpawn(model, "bibliotecario", floor * CFrame.new(0, 0, backZ - 1.6))
+	Buildings.npcSpawn(model, "bibliotecario", floor * CFrame.new(0, 0, hallBack - 1.2))
 	return model
 end
 
@@ -714,7 +856,7 @@ function Buildings.universidade(
 	depth: number,
 	rng: Random
 ): Model
-	local height = 13
+	local height = 16
 	local model, floor = Buildings.hall(parent, base, {
 		name = "Universidade",
 		label = "UNIVERSIDADE",
@@ -856,15 +998,36 @@ function Buildings.universidade(
 	end
 
 	local sideX = width / 2 - WALL - 2.4
+	-- The advanced wing at the back: the harder books, locked until the
+	-- scientist hears what was inside the robot.
+	local wingDepth = 10
+	local wing = lockedRoom(
+		model,
+		floor,
+		width,
+		depth,
+		height,
+		wingDepth,
+		"ala_avancada",
+		"ALA AVANÇADA 🔒",
+		"A Ala Avançada está trancada. Fale com a cientista depois de derrotar o robô."
+	)
 	local spots: { CFrame } = {}
-	for _, z in { -6, -0.5, 5 } do
+	for _, z in { -9, -4.5 } do
 		table.insert(spots, floor * CFrame.new(-sideX, 0, z) * CFrame.Angles(0, -math.pi / 2, 0))
 		table.insert(spots, floor * CFrame.new(sideX, 0, z) * CFrame.Angles(0, math.pi / 2, 0))
 	end
-	for _, x in { -9, 9, -4.5, 4.5 } do
-		table.insert(spots, floor * CFrame.new(x, 0, backZ - 2.6))
+	placeBooks(model, "universidade", spots, function(science: GameData.Science): boolean
+		return science.tier <= 1
+	end)
+	local wingSpots: { CFrame } = {}
+	for _, x in { -14, -9, -4.5, 4.5, 9, 14 } do
+		table.insert(wingSpots, wing * CFrame.new(x, 0, 2))
 	end
-	placeBooks(model, "universidade", spots)
+	table.insert(wingSpots, wing * CFrame.new(0, 0, 2.5))
+	placeBooks(model, "universidade", wingSpots, function(science: GameData.Science): boolean
+		return science.tier > 1
+	end)
 
 	Buildings.npcSpawn(model, "cientista", floor * CFrame.new(5, 0, -5))
 	return model

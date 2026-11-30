@@ -123,6 +123,7 @@ no celular). Um menu que abre com controle define `GuiService.SelectedObject`.
 | `AlienLandingSite` | Mundo (uma peça marcadora no vale) | nenhum | História |
 | `VillageCenter` | Mundo (uma peça marcadora na praça) | nenhum | Todos |
 | `Home` | Mundo (peça invisível no chão da Sua Casa, na vila) | `Radius` | Jogabilidade só deixa construir estações dentro desse raio |
+| `LockedDoor` | Mundo (porta do Arquivo da Biblioteca e da Ala Avançada da Universidade) | `Room` (`arquivo`, `ala_avancada`), `Hint` | O cliente abre a porta só para o jogador com o atributo `Unlocked_<Room>`, que a História dá pelo diálogo (bibliotecário depois do robô; cientista na missão da transmissão) |
 
 Pastas no `Workspace` criadas pela Jogabilidade: `HeldItems` (item na mão de cada
 jogador; fica fora do personagem para não pesar no controle de gravidade),
