@@ -33,6 +33,15 @@ local function apply(player: Player)
 	end
 end
 
+local ROOMS = { "arquivo", "ala_avancada" }
+
+local function giveKeys(player: Player): string?
+	for _, room in ROOMS do
+		player:SetAttribute("Unlocked_" .. room, true)
+	end
+	return "Você ganhou as chaves do Arquivo e da Ala Avançada 🗝️"
+end
+
 function GodModeDevSystem.init()
 	DevSystem.register(
 		"deus",
@@ -43,15 +52,7 @@ function GodModeDevSystem.init()
 			return if enabled[player] then "Modo deus ligado 🛡️" else "Modo deus desligado"
 		end
 	)
-end
-
-local ROOMS = { "arquivo", "ala_avancada" }
-
-local function giveKeys(player: Player): string?
-	for _, room in ROOMS do
-		player:SetAttribute("Unlocked_" .. room, true)
-	end
-	return "Você ganhou as chaves do Arquivo e da Ala Avançada 🗝️"
+	DevSystem.register("chaves", "abre o Arquivo e a Ala Avançada", giveKeys)
 end
 
 function GodModeDevSystem.start()
