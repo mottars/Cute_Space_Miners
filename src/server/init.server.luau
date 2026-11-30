@@ -9,14 +9,22 @@ local loaded: { [string]: any } = {}
 if Systems then
 	for _, child in Systems:GetChildren() do
 		if child:IsA("ModuleScript") then
-			loaded[child.Name] = require(child) :: any
+			local ok, result = pcall(require, child)
+			if ok then
+				loaded[child.Name] = result :: any
+			else
+				warn(`[CuteSpaceMiners] failed to load {child.Name}: {result}`)
+			end
 		end
 	end
 end
 
-for _, system in loaded do
+for name, system in loaded do
 	if typeof(system.init) == "function" then
-		system.init()
+		local ok, err = pcall(system.init)
+		if not ok then
+			warn(`[CuteSpaceMiners] {name}.init failed: {err}`)
+		end
 	end
 end
 

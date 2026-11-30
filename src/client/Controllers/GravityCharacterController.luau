@@ -1,6 +1,6 @@
 --!strict
--- Lets the local player walk, run and jump all the way around a small round
--- planet, Mario Galaxy style.
+-- Lets the local player walk, run, jump, dash and swim all the way around a
+-- round planet, Mario Galaxy style.
 --
 -- How it works: Roblox's Humanoid only knows "down" as world -Y, so we put it
 -- in PlatformStand (it stops moving the body) and drive the character
@@ -8,11 +8,12 @@
 --   * "up" is the opposite of the planet gravity at the character's position;
 --   * a ray toward the ground keeps the body hovering at hip height;
 --   * input moves the character along the ground, relative to the camera;
+--   * in terrain water the character swims instead (jump swims up);
 --   * an AlignOrientation keeps the body upright and facing where it walks.
 -- The character is simulated on this client (Roblox gives players network
 -- ownership of their own character), so the server just sees it move.
+-- What the character is doing is published in Character/CharacterState.
 
-local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -23,13 +24,18 @@ local Config = require(Shared:WaitForChild("Config"))
 local Gravity = require(Shared:WaitForChild("Gravity"))
 local VectorMath = require(Shared:WaitForChild("Util"):WaitForChild("VectorMath"))
 
+local Client = script.Parent.Parent
 local CharacterAnimator =
-	require(script.Parent.Parent:WaitForChild("Character"):WaitForChild("CharacterAnimator"))
+	require(Client:WaitForChild("Character"):WaitForChild("CharacterAnimator"))
+local CharacterState = require(Client:WaitForChild("Character"):WaitForChild("CharacterState"))
+local ActionInput = require(Client:WaitForChild("Input"):WaitForChild("ActionInput"))
 
 local Movement = Config.Movement
 
-local JUMP_ACTION = "CuteSpaceMinersJump"
 local DEFAULT_HIP_HEIGHT = 2 -- R6 avatars report HipHeight 0
+local VOXEL = 4 -- terrain voxel size in studs
+local SURFACE_PROBE = 1.6 -- studs above the body centre checked for water
+local WATER_EXIT_JUMP = 0.8 -- jump strength when leaping out of water
 
 -- Humanoid states that would fight our controller.
 local DISABLED_STATES = {
@@ -56,10 +62,11 @@ local player = Players.LocalPlayer
 local controls: any = nil
 
 local jumpBufferTimer = 0
+local dashRequested = false
 local cleanupCurrent: (() -> ())? = nil
 
 local function getMoveVector(): Vector3
-	if controls then
+	if controls and not ActionInput.isBlocked() then
 		return controls:GetMoveVector()
 	end
 	return Vector3.zero
@@ -89,15 +96,22 @@ local function getWorldMoveDirection(up: Vector3): Vector3
 	return direction
 end
 
-local function onJumpAction(
-	_actionName: string,
-	inputState: Enum.UserInputState,
-	_input: InputObject
-): Enum.ContextActionResult
-	if inputState == Enum.UserInputState.Begin then
-		jumpBufferTimer = Movement.JumpBuffer
+-- True when the terrain voxel containing this point is mostly water.
+local function isWater(position: Vector3): boolean
+	local corner = Vector3.new(
+		math.floor(position.X / VOXEL) * VOXEL,
+		math.floor(position.Y / VOXEL) * VOXEL,
+		math.floor(position.Z / VOXEL) * VOXEL
+	)
+	local region = Region3.new(corner, corner + Vector3.one * VOXEL)
+	local ok, materials, occupancies = pcall(function()
+		return Workspace.Terrain:ReadVoxels(region, VOXEL)
+	end)
+	if not ok then
+		return false
 	end
-	return Enum.ContextActionResult.Sink
+	local material = materials[1][1][1]
+	return material == Enum.Material.Water and occupancies[1][1][1] > 0.5
 end
 
 local function setupCharacter(character: Model)
@@ -113,6 +127,9 @@ local function setupCharacter(character: Model)
 	end
 	humanoid.AutoRotate = false
 	humanoid.PlatformStand = true
+	-- Hides Roblox's own touch jump button; ours comes from ActionInput.
+	humanoid.UseJumpPower = true
+	humanoid.JumpPower = 0
 
 	-- Only the root part touches the world; arms and legs pass through
 	-- pebbles instead of snagging on them.
@@ -145,6 +162,9 @@ local function setupCharacter(character: Model)
 	align.Parent = root
 
 	local animator: CharacterAnimator.CharacterAnimator = CharacterAnimator.new(character, humanoid)
+	CharacterState.setActionPlayer(function(name, speed)
+		animator:playAction(name, speed)
+	end)
 
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -155,12 +175,22 @@ local function setupCharacter(character: Model)
 	local facing = root.CFrame.LookVector
 	local coyoteTimer = 0
 	local jumpGraceTimer = 0
+	local dashTimer = 0
+	local dashCooldown = 0
+	local dashDirection = facing
+	local airDashesLeft = Movement.AirDashes
+
+	CharacterState.character = character
+	CharacterState.root = root
+	CharacterState.humanoid = humanoid
 
 	local function step(dt: number)
 		if humanoid.Health <= 0 then
 			-- Keep pulling the body toward the planet so it does not drift
 			-- off into space while waiting to respawn.
 			root.AssemblyLinearVelocity += Gravity.accelerationAt(root.Position) * dt
+			CharacterState.grounded = false
+			CharacterState.dashing = false
 			return
 		end
 
@@ -184,10 +214,16 @@ local function setupCharacter(character: Model)
 		jumpBufferTimer = math.max(jumpBufferTimer - dt, 0)
 		jumpGraceTimer = math.max(jumpGraceTimer - dt, 0)
 		coyoteTimer = math.max(coyoteTimer - dt, 0)
+		dashTimer = math.max(dashTimer - dt, 0)
+		dashCooldown = math.max(dashCooldown - dt, 0)
 
-		local velocity = root.AssemblyLinearVelocity
+		local velocity = root.AssemblyLinearVelocity + CharacterState.takeImpulse()
 		local upSpeed = velocity:Dot(up)
 		local groundVelocity = velocity - up * upSpeed
+
+		local swimming = isWater(position)
+		local moveDirection = getWorldMoveDirection(up)
+		local speedMultiplier = CharacterState.speedMultiplier()
 
 		-- Ground check: a ray from the body toward the planet.
 		local hit: RaycastResult? = nil
@@ -198,17 +234,38 @@ local function setupCharacter(character: Model)
 				rayParams
 			)
 		end
-		local grounded = hit ~= nil
+		local grounded = hit ~= nil and not swimming
 
-		if hit then
+		if swimming then
+			-- Water holds you up: no gravity, swim up with the jump button,
+			-- float at the surface, sink slowly otherwise.
+			local atSurface = not isWater(position + up * SURFACE_PROBE)
+			local targetUp: number
+			if ActionInput.isDown("Jump") then
+				targetUp = Movement.SwimUpSpeed
+			elseif atSurface then
+				targetUp = 0
+			else
+				targetUp = -Movement.SwimSinkSpeed
+			end
+			upSpeed += (targetUp - upSpeed) * VectorMath.smoothAlpha(Movement.SwimAcceleration, dt)
+			if atSurface and jumpBufferTimer > 0 then
+				upSpeed = Movement.JumpSpeed * WATER_EXIT_JUMP
+				jumpBufferTimer = 0
+				jumpGraceTimer = Movement.JumpGrace
+			end
+			airDashesLeft = Movement.AirDashes
+			coyoteTimer = 0
+		elseif hit then
 			-- Hover at hip height like a normal Humanoid would.
 			upSpeed = (standHeight - hit.Distance) * Movement.HoverStiffness
 			coyoteTimer = Movement.CoyoteTime
+			airDashesLeft = Movement.AirDashes
 		else
 			upSpeed = math.max(upSpeed - gravityStrength * dt, -Movement.MaxFallSpeed)
 		end
 
-		if jumpBufferTimer > 0 and (grounded or coyoteTimer > 0) then
+		if not swimming and jumpBufferTimer > 0 and (grounded or coyoteTimer > 0) then
 			upSpeed = Movement.JumpSpeed
 			grounded = false
 			jumpBufferTimer = 0
@@ -216,24 +273,57 @@ local function setupCharacter(character: Model)
 			jumpGraceTimer = Movement.JumpGrace
 		end
 
-		local moveDirection = getWorldMoveDirection(up)
-		local targetVelocity = moveDirection * Movement.WalkSpeed
-		local acceleration = if grounded
-			then Movement.GroundAcceleration
-			else Movement.AirAcceleration
-		groundVelocity = VectorMath.projectOnPlane(groundVelocity, up)
-			:Lerp(targetVelocity, VectorMath.smoothAlpha(acceleration, dt))
+		-- Dash: a short burst along the ground (once in the air until you
+		-- land again).
+		if dashRequested then
+			dashRequested = false
+			if dashCooldown <= 0 and (grounded or swimming or airDashesLeft > 0) then
+				if not grounded and not swimming then
+					airDashesLeft -= 1
+				end
+				dashDirection = if moveDirection.Magnitude > 0.1
+					then moveDirection.Unit
+					else VectorMath.tangent(facing, up)
+				dashTimer = Movement.DashDuration
+				dashCooldown = Movement.DashCooldown
+				animator:playAction("Lunge", 1.6)
+			end
+		end
+
+		local dashing = dashTimer > 0
+		if dashing then
+			dashDirection = VectorMath.tangent(dashDirection, up)
+			groundVelocity = dashDirection * Movement.DashSpeed
+			if not grounded and not swimming then
+				-- An air dash floats for a moment instead of falling.
+				upSpeed = math.max(upSpeed, 0)
+			end
+		else
+			local topSpeed = (if swimming then Movement.SwimSpeed else Movement.WalkSpeed)
+				* speedMultiplier
+			local targetVelocity = moveDirection * topSpeed
+			local acceleration = if grounded
+				then Movement.GroundAcceleration
+				elseif swimming then Movement.SwimAcceleration
+				else Movement.AirAcceleration
+			groundVelocity = VectorMath.projectOnPlane(groundVelocity, up)
+				:Lerp(targetVelocity, VectorMath.smoothAlpha(acceleration, dt))
+		end
 
 		root.AssemblyLinearVelocity = groundVelocity + up * upSpeed
 
-		if moveDirection.Magnitude > 0.1 then
+		if dashing then
+			facing = dashDirection
+		elseif moveDirection.Magnitude > 0.1 then
 			facing = moveDirection
 		end
 		facing = VectorMath.tangent(facing, up)
 		align.CFrame = VectorMath.lookAlong(Vector3.zero, facing, up)
 
 		local groundSpeed = groundVelocity.Magnitude
-		if grounded then
+		if swimming then
+			animator:update(if groundSpeed > 2 then "Swim" else "SwimIdle", groundSpeed)
+		elseif grounded then
 			if groundSpeed < 1 then
 				animator:update("Idle", 0)
 			elseif groundSpeed < Movement.WalkSpeed * 0.6 then
@@ -246,6 +336,13 @@ local function setupCharacter(character: Model)
 		else
 			animator:update("Fall", groundSpeed)
 		end
+
+		CharacterState.up = up
+		CharacterState.facing = facing
+		CharacterState.gravity = gravity
+		CharacterState.grounded = grounded
+		CharacterState.swimming = swimming
+		CharacterState.dashing = dashing
 	end
 
 	local connection = RunService.PreSimulation:Connect(step)
@@ -257,9 +354,18 @@ local function setupCharacter(character: Model)
 		connection:Disconnect()
 		diedConnection:Disconnect()
 		limbAddedConnection:Disconnect()
+		CharacterState.setActionPlayer(nil)
 		animator:destroy()
 		align:Destroy()
 		attachment:Destroy()
+		if CharacterState.character == character then
+			CharacterState.character = nil
+			CharacterState.root = nil
+			CharacterState.humanoid = nil
+			CharacterState.grounded = false
+			CharacterState.swimming = false
+			CharacterState.dashing = false
+		end
 	end
 end
 
@@ -276,16 +382,13 @@ function GravityCharacterController.start()
 	local playerModule = require(playerScripts:WaitForChild("PlayerModule") :: ModuleScript) :: any
 	controls = playerModule:GetControls()
 
-	-- Our own jump (Space / gamepad A) replaces Roblox's, which needs the
-	-- Humanoid. On-screen touch buttons arrive with the combat controls.
-	ContextActionService:BindActionAtPriority(
-		JUMP_ACTION,
-		onJumpAction,
-		false,
-		Enum.ContextActionPriority.High.Value,
-		Enum.KeyCode.Space,
-		Enum.KeyCode.ButtonA
-	)
+	-- Our own jump and dash (see Input/ActionInput for the buttons).
+	ActionInput.onBegan("Jump", function()
+		jumpBufferTimer = Movement.JumpBuffer
+	end)
+	ActionInput.onBegan("Dash", function()
+		dashRequested = true
+	end)
 
 	player.CharacterAdded:Connect(function(character)
 		teardown()

@@ -1,5 +1,6 @@
 --!strict
--- Plays the character's idle / walk / run / jump / fall animations.
+-- Plays the character's idle / walk / run / jump / fall / swim animations,
+-- and one-shot arm swings (attack, mine, use).
 --
 -- Roblox's built-in "Animate" script decides what to play from the Humanoid
 -- state, but our planet-gravity controller keeps the Humanoid in
@@ -10,7 +11,8 @@
 local CharacterAnimator = {}
 CharacterAnimator.__index = CharacterAnimator
 
-export type Pose = "Idle" | "Walk" | "Run" | "Jump" | "Fall"
+export type Pose = "Idle" | "Walk" | "Run" | "Jump" | "Fall" | "Swim" | "SwimIdle"
+export type ActionAnimation = "Slash" | "Lunge"
 
 -- Which child of the Animate script holds each pose, and Roblox's default
 -- R15 animation used when the avatar does not have one.
@@ -20,6 +22,13 @@ local POSE_SOURCES: { [Pose]: { slot: string, fallback: string } } = {
 	Run = { slot = "run", fallback = "rbxassetid://507767714" },
 	Jump = { slot = "jump", fallback = "rbxassetid://507765000" },
 	Fall = { slot = "fall", fallback = "rbxassetid://507767968" },
+	Swim = { slot = "swim", fallback = "rbxassetid://507784897" },
+	SwimIdle = { slot = "swimidle", fallback = "rbxassetid://507785072" },
+}
+
+local ACTION_SOURCES: { [ActionAnimation]: { slot: string, fallback: string } } = {
+	Slash = { slot = "toolslash", fallback = "rbxassetid://522635514" },
+	Lunge = { slot = "toollunge", fallback = "rbxassetid://522638767" },
 }
 
 local LOOPED: { [Pose]: boolean } = {
@@ -28,6 +37,8 @@ local LOOPED: { [Pose]: boolean } = {
 	Run = true,
 	Jump = false,
 	Fall = true,
+	Swim = true,
+	SwimIdle = true,
 }
 
 local FADE_TIME = 0.15
@@ -37,6 +48,7 @@ local RUN_ANIMATION_SPEED = 16
 
 type Self = {
 	tracks: { [Pose]: AnimationTrack },
+	actions: { [ActionAnimation]: AnimationTrack },
 	pose: Pose?,
 }
 
@@ -82,8 +94,19 @@ function CharacterAnimator.new(character: Model, humanoid: Humanoid): CharacterA
 		tracks[pose] = track
 	end
 
+	local actions: { [ActionAnimation]: AnimationTrack } = {}
+	for name, source in ACTION_SOURCES do
+		local animation = Instance.new("Animation")
+		animation.AnimationId = findAnimationId(animate, source.slot) or source.fallback
+		local track = animator:LoadAnimation(animation)
+		track.Looped = false
+		track.Priority = Enum.AnimationPriority.Action
+		actions[name] = track
+	end
+
 	local self: Self = {
 		tracks = tracks,
+		actions = actions,
 		pose = nil,
 	}
 	return setmetatable(self, CharacterAnimator)
@@ -107,12 +130,29 @@ function CharacterAnimator.update(self: CharacterAnimator, pose: Pose, speed: nu
 	end
 end
 
+-- Plays a one-shot arm animation over the current pose.
+function CharacterAnimator.playAction(
+	self: CharacterAnimator,
+	name: ActionAnimation,
+	speed: number?
+)
+	local track = self.actions[name]
+	if track then
+		track:Play(0.05, 1, speed or 1)
+	end
+end
+
 function CharacterAnimator.destroy(self: CharacterAnimator)
 	for _, track in self.tracks do
 		track:Stop(0)
 		track:Destroy()
 	end
+	for _, track in self.actions do
+		track:Stop(0)
+		track:Destroy()
+	end
 	table.clear(self.tracks)
+	table.clear(self.actions)
 	self.pose = nil
 end
 

@@ -22,5 +22,8 @@ jobs:
       - name: Lint
         run: selene src
 
+      - name: Check game data (references and full progression)
+        run: python3 tools/validate_data.py
+
       - name: Build place
         run: rojo build -o CuteSpaceMiners.rbxlx

@@ -8,14 +8,22 @@ local loaded: { [string]: any } = {}
 if Controllers then
 	for _, child in Controllers:GetChildren() do
 		if child:IsA("ModuleScript") then
-			loaded[child.Name] = require(child) :: any
+			local ok, result = pcall(require, child)
+			if ok then
+				loaded[child.Name] = result :: any
+			else
+				warn(`[CuteSpaceMiners] failed to load {child.Name}: {result}`)
+			end
 		end
 	end
 end
 
-for _, controller in loaded do
+for name, controller in loaded do
 	if typeof(controller.init) == "function" then
-		controller.init()
+		local ok, err = pcall(controller.init)
+		if not ok then
+			warn(`[CuteSpaceMiners] {name}.init failed: {err}`)
+		end
 	end
 end
 
