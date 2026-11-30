@@ -79,7 +79,9 @@ function Menus.start()
 	UserInputService.InputBegan:Connect(function(input)
 		local open = current
 		if open and input.KeyCode == Enum.KeyCode.ButtonB then
-			Menus.close(open)
+			-- Deferred, so ActionInput still sees the menu open for this
+			-- press and B does not also dash.
+			task.defer(Menus.close, open)
 		end
 	end)
 end

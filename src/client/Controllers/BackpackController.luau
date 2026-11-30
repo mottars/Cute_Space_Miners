@@ -49,6 +49,7 @@ local emptyLabel: TextLabel? = nil
 local cells: { [string]: Cell } = {}
 local selectedId: string? = nil
 local currentTab = "Itens"
+local openToken = 0
 
 -- Detail panel widgets.
 local detailIcon: Frame? = nil
@@ -273,11 +274,13 @@ local function open(tab: string, station: string?)
 		else tabButtons[tab]
 	Menus.open(MENU, first)
 
-	-- While open, notice when we walk up to a station.
+	-- While open, notice when we walk up to a station (one loop at a time).
+	openToken += 1
+	local token = openToken
 	task.spawn(function()
-		while Menus.isOpen(MENU) do
+		while Menus.isOpen(MENU) and token == openToken do
 			task.wait(STATION_REFRESH)
-			if Menus.isOpen(MENU) and currentTab == "Construir" then
+			if Menus.isOpen(MENU) and token == openToken and currentTab == "Construir" then
 				CraftingPanel.refresh()
 			end
 		end

@@ -55,6 +55,7 @@ local filterButtons: { [string]: TextButton } = {}
 local cards: { [string]: Card } = {}
 local field = ALL
 local labNear = false
+local openToken = 0
 
 local function fields(): { string }
 	local found = {}
@@ -224,10 +225,12 @@ local function open()
 	frame.Visible = true
 	refresh()
 	Menus.open(MENU, filterButtons[field])
+	openToken += 1
+	local token = openToken
 	task.spawn(function()
-		while Menus.isOpen(MENU) do
+		while Menus.isOpen(MENU) and token == openToken do
 			task.wait(LAB_REFRESH)
-			if Menus.isOpen(MENU) and updateLab() then
+			if Menus.isOpen(MENU) and token == openToken and updateLab() then
 				refresh()
 			end
 		end
