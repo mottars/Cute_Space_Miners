@@ -69,6 +69,23 @@ duas camadas; dentro de várias esferas de influência, a menor ganha.
 A Terra tem o eixo em X: polo norte em +X, polo sul em −X, e a vila no
 equador, em +Y (latitude 0, longitude 0 em `Surface.directionFromLatLon`).
 
+### Como o mundo é montado
+
+`Systems/World` é o maestro. No `start()` ele calcula as posições
+(`SolarLayout`), cria em `Workspace.SolarSystem.<bodyId>` um Model por corpo,
+com uma peça invisível `GravityCenter` (a fonte de gravidade, com os
+atributos acima) e duas pastas: `Ground` (chão onde se anda) e `Decorations`
+(o resto). Depois chama os construtores, cada um recebendo um
+`BodyContext` (`src/server/World/Types.luau`):
+
+- `World/Earth`: `Earth.build(context)` e `Earth.biomeAt(direction)`.
+- `World/Bodies`: `Bodies.buildAll(contexts)` para todos os outros corpos.
+
+Quando terminam, o `World` deixa os jogadores nascerem
+(`CharacterAutoLoads` começa desligado no `default.project.json`) e dispara
+`World.ready`. O spawn (`SpawnLocation`) fica na praça da vila e é criado
+pelo construtor da Terra.
+
 ## Cliente (`src/client`)
 
 | Módulo | Para que serve |
@@ -116,14 +133,16 @@ cuida dos animais), `crianca` (brinca na praça).
 Cada sistema expõe estas funções e sinais. Quem usa chama com
 `require(script.Parent.<Sistema>)`.
 
-**Mundo**
+**Mundo** (`Systems/World`)
 
-- `World.isReady(): boolean`, `World.ready: Signal<>` (dispara uma vez, quando
-  o terreno, a vila e os planetas estão prontos e os personagens podem
-  nascer).
-- `World.getBody(bodyId): BasePart?` — a peça `GravityBody` do corpo.
-- `World.groundAt(bodyId, direction): Vector3?` — o chão (terreno ou peças)
-  naquela direção a partir do centro.
+- `World.isReady(): boolean`, `World.waitUntilReady()` e `World.ready: Signal`
+  (dispara uma vez, quando o terreno, a vila e os planetas estão prontos e os
+  personagens podem nascer). Quem usa o mundo no `start()` chama
+  `World.waitUntilReady()` primeiro.
+- `World.getBody(bodyId): BasePart?` — a peça `GravityCenter` do corpo.
+- `World.getBodyModel(bodyId): Model?` e `World.getContext(bodyId)`.
+- `World.groundAt(bodyId, direction): Vector3?` — o chão (terreno ou peças da
+  pasta `Ground`) naquela direção a partir do centro.
 - `World.biomeAt(direction): string` — na Terra: `ocean`, `beach`, `meadow`,
   `forest`, `desert`, `mountain`, `snow`, `volcano`, `valley`, `village`.
 
@@ -174,8 +193,9 @@ Digite no chat. Um sistema registra os seus no `init()` com
 
 | Área | Arquivos |
 | --- | --- |
-| Base (CTO) | `src/shared/*.luau`, `src/shared/Util`, `src/client/Input`, `src/client/Character`, `src/client/UI/Theme.luau`, `src/client/UI/Notify.luau`, controllers de gravidade, câmera, HUD de gravidade, notificações e testes, `DevSystem`, `NotifySystem`, `default.project.json`, `docs/` |
-| Mundo | `src/server/Systems/World.luau`, `src/server/World/`, `AnimalSystem`, `LightingSystem`, `src/client/Controllers/SkyController.luau`, `src/client/World/` |
+| Base (CTO) | `src/shared/*.luau`, `src/shared/Util`, `src/client/Input`, `src/client/Character`, `src/client/UI/Theme.luau`, `src/client/UI/Notify.luau`, controllers de gravidade, câmera, HUD de gravidade, notificações e testes, `Systems/World.luau` (maestro), `src/server/World/Types.luau`, `DevSystem`, `NotifySystem`, `CharacterSystem`, `default.project.json`, `docs/` |
+| Terra | `src/server/World/Earth/`, `AnimalSystem`, `LightingSystem`, `src/client/Controllers/EarthAmbienceController.luau` (sons e efeitos de ambiente, se precisar) |
+| Sistema Solar | `src/server/World/Bodies/`, `src/server/Systems/TravelDevSystem.luau` (comando `/ir`), `src/client/Controllers/SkyController.luau`, `src/client/Sky/` |
 | Jogabilidade | `InventorySystem`, `KnowledgeSystem`, `MiningSystem`, `PickupSystem`, `CraftingSystem`, `ItemUseSystem`, `src/server/Gameplay/`, `src/client/Gameplay/`, os controllers de HUD, mochila, diário e construção |
 | História e combate | `StorySystem`, `EnemySystem`, `CombatSystem`, `NpcSystem`, `QuestSystem`, `src/server/Story/`, `src/client/Story/`, os controllers de diálogo, missões e combate |
 
