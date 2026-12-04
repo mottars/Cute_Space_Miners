@@ -44,6 +44,11 @@ return table.freeze({
 	-- marker part in the valley; Story uses it).
 	AlienLandingSite = "AlienLandingSite",
 
+	-- A door that stays shut until a villager gives you the key (owner:
+	-- World). Attributes: Room (id), Hint (who opens it). A player may pass
+	-- when they have the attribute "Unlocked_<Room>" = true (set by Story).
+	LockedDoor = "LockedDoor",
+
 	-- The players' house in the village: an invisible part over its floor
 	-- (owner: World). Attributes: Radius (studs). Stations are built here.
 	Home = "Home",

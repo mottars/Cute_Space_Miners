@@ -70,15 +70,17 @@ local POLLUTION_RAMP = 20 -- seconds to reach full pollution
 local POLLUTION_FADE = 60 -- seconds to clear after the defeat
 local TREE_INTERVAL = 7 -- seconds between falling trees
 local ANIMAL_INTERVAL = 3
-local SHIELD_RADIUS = 62 -- a drone this close to the robot (at its post) keeps the shields up
-local GUARD_DELAY = 15 -- seconds before the drones come out, to let players get there
+local SHIELD_RADIUS = 30 -- a drone this close to the robot (on its head) keeps the shields up
+local GUARD_DELAY = 3 -- seconds before the drones come out
+local HEAD_HEIGHT = 22 -- guard posts: this far above the body's centre...
+local HEAD_RING = 7 -- ...on a ring this wide
 local SHIELD_CHECK = 0.25 -- seconds
 local SHIELD_GRACE = 4 -- shields stay up while the first drones fly out
 local NEARBY_RADIUS = 120 -- players this close to the site hear about the fight
 local SHIELD_NOTICE_GAP = 10 -- seconds between shield messages
 local DEFEAT_SCRAP_MIN = 4
 local DEFEAT_SCRAP_MAX = 6
-local ASTRALITA_SEARCH = 150 -- no extra crystals if the world has some this close
+local BURIED_DEPTH = 6 -- studs under the ground for the drill's Astralita
 
 local STAGES: { [string]: number } = {
 	calma = 1,
@@ -269,16 +271,17 @@ local function hatchPosition(): Vector3
 	return if built then built.hatch.WorldPosition else getSite() + siteUp * BODY_HEIGHT
 end
 
-local function astralitaNear(site: Vector3): boolean
-	for _, node in CollectionService:GetTagged(Tags.OreNode) do
-		if node:GetAttribute("Resource") == "astralita" then
-			local position = positionOf(node)
-			if position and (position - site).Magnitude <= ASTRALITA_SEARCH then
-				return true
-			end
-		end
+-- Where the guard drones wait: a ring above the robot's head.
+local function headPosts(): { Vector3 }
+	local top = getSite() + siteUp * (BODY_HEIGHT + HEAD_HEIGHT)
+	local across = VectorMath.anyPerpendicular(siteUp)
+	local other = siteUp:Cross(across)
+	local list = {}
+	for index = 0, 4 do
+		local angle = index * (2 * math.pi / 5)
+		table.insert(list, top + (across * math.cos(angle) + other * math.sin(angle)) * HEAD_RING)
 	end
-	return false
+	return list
 end
 
 -- What the fight leaves behind: scrap to pick up, scrap piles to mine and
@@ -290,12 +293,12 @@ local function spawnWreck()
 		local ground = Ground.ring(site, 17 + math.random() * 4, index / 3 * math.pi * 2 + 1)
 		table.insert(extras, Props.scrapPile(ground, Ground.up(ground), parent))
 	end
-	if not astralitaNear(site) then
-		for index = 1, 4 do
-			local ground =
-				Ground.ring(site, 9.5 + math.random() * 2.5, index / 4 * math.pi * 2 + 0.4)
-			table.insert(extras, Props.astralita(ground, Ground.up(ground), parent))
-		end
+	-- The Astralita the drill was after lies buried under the drill hole:
+	-- dig down beside the drill to find it.
+	for index = 1, 4 do
+		local ground = Ground.ring(site, 7 + math.random() * 2, index / 4 * math.pi * 2 + 0.4)
+		local up = Ground.up(ground)
+		table.insert(extras, Props.astralita(ground - up * BURIED_DEPTH, up, parent))
 	end
 	local drops = Folders.child("Drops")
 	for _ = 1, math.random(DEFEAT_SCRAP_MIN, DEFEAT_SCRAP_MAX) do
@@ -351,9 +354,10 @@ local function startDrilling()
 		center = getSite(),
 		spawnPoint = hatchPosition,
 		startDelay = GUARD_DELAY,
+		posts = headPosts,
 	})
 	NotifySystem.sendAll(
-		`O robô começou a perfurar! Em {GUARD_DELAY} segundos os drones saem para guardar os postos.`,
+		"O robô começou a perfurar! Os drones guardam a cabeça dele: chegue perto e eles atacam.",
 		"warning"
 	)
 end
@@ -380,6 +384,10 @@ local function defeat()
 	EnemySystem.effect("core", built.body:GetPivot().Position)
 	spawnWreck()
 	NotifySystem.sendAll("Vocês derrotaram o Escavador Colossal!", "good")
+	NotifySystem.sendAll(
+		"O robô estava cavando atrás de algo que brilha... Cave ao lado da broca! ⛏️",
+		"science"
+	)
 end
 
 -- The arrival: the sky opens, the robot comes down, lands, and drills.

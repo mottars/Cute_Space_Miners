@@ -66,8 +66,9 @@ local TELEGRAPH_TIME = 0.6 -- the eye glows this long before a zap
 local PATROL_MIN = 26 -- guards patrol a ring this far from home...
 local PATROL_MAX = 44 -- ...to this far
 local LOOSE_PATROL = 14 -- other drones wander this far from home
-local POST_RADIUS = 52 -- guard posts sit on a ring this far from the robot
-local POST_WANDER = 5 -- a guard drifts this far around its post
+local PERIMETER = 60 -- guards defend this far around the robot
+local AGGRO_DELAY = 3 -- seconds inside the perimeter before the guards come
+local CLOSE_AGGRO = 12 -- ...or this close to a guard, at once
 local GUARD_MAX = 5
 local GUARD_RESPAWN = 25 -- seconds
 local GUARD_BURST_GAP = 0.9 -- between drones of the first wave
@@ -100,6 +101,8 @@ type DroneState = {
 	knockTarget: Vector3?,
 	facing: Vector3,
 	phase: number,
+	post: Vector3?, -- guards: the point in the air they hold (on the robot's head)
+	center: Vector3?, -- guards: the middle of the perimeter they defend
 }
 
 export type GuardOptions = {
@@ -107,7 +110,7 @@ export type GuardOptions = {
 	spawnPoint: (() -> Vector3)?, -- where new drones appear (default: the patrol ring)
 	maxAlive: number?,
 	respawn: number?,
-	postRadius: number?, -- each drone guards a post on a ring this far from center
+	posts: (() -> { Vector3 })?, -- where guards wait (default: around the center)
 	startDelay: number?, -- seconds before the first drone comes out
 }
 
@@ -118,7 +121,7 @@ type Guard = {
 	respawn: number,
 	nextSpawn: number,
 	burst: number,
-	postRadius: number,
+	posts: (() -> { Vector3 })?,
 	nextPost: number,
 }
 
@@ -397,6 +400,34 @@ local function findTarget(drone: DroneState, position: Vector3): Player?
 	return best
 end
 
+-- When each player entered a guarded perimeter (os.clock()).
+local nearSince: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+-- A guard's target: the closest player who has stayed inside the
+-- perimeter for AGGRO_DELAY seconds, or who is right next to the guard.
+local function findGuardTarget(position: Vector3, center: Vector3, now: number): Player?
+	local best: Player? = nil
+	local bestDistance = math.huge
+	for _, player in Players:GetPlayers() do
+		local root = characterOf(player)
+		if not root or (root.Position - center).Magnitude > PERIMETER then
+			nearSince[player] = nil
+			continue
+		end
+		local since = nearSince[player]
+		if not since then
+			since = now
+			nearSince[player] = now
+		end
+		local distance = (root.Position - position).Magnitude
+		if (now - since >= AGGRO_DELAY or distance <= CLOSE_AGGRO) and distance < bestDistance then
+			best = player
+			bestDistance = distance
+		end
+	end
+	return best
+end
+
 local function zap(drone: DroneState, now: number)
 	drone.nextZap = now + ZAP_INTERVAL - TELEGRAPH_TIME
 	setState(drone, "chase")
@@ -465,7 +496,14 @@ local function tickDrone(drone: DroneState, now: number)
 
 	-- Keep the current target while it is close enough, else look around.
 	local targetRoot = characterOf(drone.target)
-	if
+	local center = drone.center
+	if center then
+		-- A guard: chases only inside its perimeter.
+		if not targetRoot or (targetRoot.Position - center).Magnitude > PERIMETER then
+			drone.target = findGuardTarget(position, center, now)
+			targetRoot = characterOf(drone.target)
+		end
+	elseif
 		not targetRoot
 		or (targetRoot.Position - position).Magnitude > LOSE_RANGE
 		or (targetRoot.Position - drone.home).Magnitude > LEASH_RANGE
@@ -486,6 +524,16 @@ local function tickDrone(drone: DroneState, now: number)
 			drone.chargeUntil = now + TELEGRAPH_TIME
 			drone.alignPosition.Position = position
 		end
+	elseif drone.post then
+		-- A guard with nobody to chase waits at its post, bobbing.
+		setState(drone, "patrol")
+		local post = drone.post :: Vector3
+		drone.alignPosition.MaxVelocity = CHASE_SPEED
+		drone.alignPosition.Position = post + up * (math.sin(now * 2 + drone.phase) * BOB)
+		local outward = VectorMath.projectOnPlane(post - (drone.center or post), up)
+		if outward.Magnitude > 0.1 then
+			drone.facing = outward.Unit
+		end
 	else
 		setState(drone, "patrol")
 		local waypoint = drone.waypoint
@@ -496,7 +544,7 @@ local function tickDrone(drone: DroneState, now: number)
 		end
 		if not waypoint and now >= drone.waitUntil then
 			waypoint = if drone.guarded
-				then ringPoint(drone.home, 0, POST_WANDER)
+				then ringPoint(drone.home, PATROL_MIN, PATROL_MAX)
 				else ringPoint(drone.home, 3, LOOSE_PATROL)
 			drone.waypoint = waypoint
 		end
@@ -527,7 +575,7 @@ function EnemySystem.guard(options: GuardOptions)
 		respawn = options.respawn or GUARD_RESPAWN,
 		nextSpawn = os.clock() + (options.startDelay or 0),
 		burst = maxAlive,
-		postRadius = options.postRadius or POST_RADIUS,
+		posts = options.posts,
 		nextPost = 0,
 	}
 end
@@ -591,12 +639,20 @@ local function tickGuard(now: number)
 		then spawnPoint()
 		else ringPoint(current.center, PATROL_MIN, PATROL_MAX)
 			+ Ground.up(current.center) * HOVER_HEIGHT
-	-- Each drone flies to its own post around the center and guards it:
-	-- it chases whoever comes close, then goes back to the post.
-	local angle = current.nextPost * (2 * math.pi / math.max(current.maxAlive, 1))
+	-- Each drone holds its own post (on the robot's head). It chases a
+	-- player who stays inside the perimeter for a few seconds, or who comes
+	-- right up to it, and flies back once the player leaves.
+	local model = EnemySystem.spawnDrone(position, current.center, true)
+	local drone = model and drones[model]
+	local postsOf = current.posts
+	if drone and postsOf then
+		local list = postsOf()
+		if #list > 0 then
+			drone.post = list[current.nextPost % #list + 1]
+			drone.center = current.center
+		end
+	end
 	current.nextPost += 1
-	local post = Ground.ring(current.center, current.postRadius, angle)
-	EnemySystem.spawnDrone(position, post, true)
 	if current.burst > 1 then
 		current.burst -= 1
 		current.nextSpawn = now + GUARD_BURST_GAP

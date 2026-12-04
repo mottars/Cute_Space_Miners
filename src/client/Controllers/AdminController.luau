@@ -32,6 +32,7 @@ type Shortcut = { text: string, command: string, color: Color3? }
 
 local TOOLS: { Shortcut } = {
 	{ text = "🛡️ Modo deus", command = "/deus" },
+	{ text = "🗝️ Abrir salas", command = "/chaves" },
 	{ text = "⛏️ Picareta de pedra", command = "/dar picareta_pedra 1" },
 	{ text = "🪵 20 madeira", command = "/dar madeira 20" },
 	{ text = "🪨 20 pedra", command = "/dar pedra 20" },

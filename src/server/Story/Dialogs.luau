@@ -121,7 +121,28 @@ local function professora(context: Context): Node
 	})
 end
 
+-- Gives the player the key of a locked room (a LockedDoor with this
+-- Room). True the first time, so the villager can say so.
+local function unlockOnce(context: Context, room: string): boolean
+	local attribute = "Unlocked_" .. room
+	if context.player:GetAttribute(attribute) == true then
+		return false
+	end
+	context.player:SetAttribute(attribute, true)
+	return true
+end
+
 local function bibliotecario(context: Context): Node
+	if
+		(context.stage == "derrotado" or context.reached("estudar"))
+		and unlockOnce(context, "arquivo")
+	then
+		return say({
+			"Vocês salvaram a vila! Os livros pararam de tremer.",
+			"Tome: a chave do Arquivo, lá no fundo da Biblioteca. 🗝️",
+			"Lá tem mapas antigos e o livro do Sistema Solar. Leia com carinho!",
+		})
+	end
 	if context.step == "ler_livros" then
 		local missing: string? = nil
 		for _, book in Quests.BOOKS do
@@ -169,6 +190,13 @@ local function bibliotecario(context: Context): Node
 end
 
 local function cientista(context: Context): Node
+	if context.reached("transmissao") and unlockOnce(context, "ala_avancada") then
+		return say({
+			"Para chegar até a nave-mãe, você vai precisar estudar MUITO.",
+			"Tome a chave da Ala Avançada da Universidade. 🗝️",
+			"Lá estão os livros de eletrônica, foguetes, física nuclear e mais!",
+		})
+	end
 	if context.step == "levar_sucata" then
 		if context.count("sucata_alien") > 0 and context.complete("levar_sucata") then
 			return say({

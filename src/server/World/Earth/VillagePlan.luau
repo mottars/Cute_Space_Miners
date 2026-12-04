@@ -54,12 +54,12 @@ VillagePlan.CHILD = Vector2.new(-8, -9) -- where the child plays
 
 -- Every building faces the fountain.
 VillagePlan.BUILDINGS = {
-	{ kind = "universidade", at = Vector2.new(0, 47), width = 34, depth = 26 },
-	{ kind = "biblioteca", at = polar(52, 44), width = 22, depth = 18 },
+	{ kind = "universidade", at = Vector2.new(0, 52), width = 40, depth = 34 },
+	{ kind = "biblioteca", at = polar(55, 46), width = 26, depth = 22 },
 	{ kind = "oficina", at = polar(128, 42), width = 20, depth = 16 },
 	{ kind = "escola", at = polar(232, 44), width = 26, depth = 20 },
 	-- The players' house, where workstations are built.
-	{ kind = "casa", at = polar(30, 70), width = 22, depth = 18 },
+	{ kind = "casa", at = polar(34, 72), width = 22, depth = 18 },
 } :: { Building }
 
 VillagePlan.HOUSE_SIZE = 12
