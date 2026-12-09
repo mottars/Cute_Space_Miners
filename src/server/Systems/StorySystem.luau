@@ -80,6 +80,8 @@ local NEARBY_RADIUS = 120 -- players this close to the site hear about the fight
 local SHIELD_NOTICE_GAP = 10 -- seconds between shield messages
 local DEFEAT_SCRAP_MIN = 4
 local DEFEAT_SCRAP_MAX = 6
+local VEIN_CRYSTALS = 4
+local VEIN_STEP = 3 -- studs deeper for each crystal of the vein
 local BURIED_DEPTH = 6 -- studs under the ground for the drill's Astralita
 
 local STAGES: { [string]: number } = {
@@ -293,12 +295,14 @@ local function spawnWreck()
 		local ground = Ground.ring(site, 17 + math.random() * 4, index / 3 * math.pi * 2 + 1)
 		table.insert(extras, Props.scrapPile(ground, Ground.up(ground), parent))
 	end
-	-- The Astralita the drill was after lies buried under the drill hole:
-	-- dig down beside the drill to find it.
-	for index = 1, 4 do
-		local ground = Ground.ring(site, 7 + math.random() * 2, index / 4 * math.pi * 2 + 0.4)
-		local up = Ground.up(ground)
-		table.insert(extras, Props.astralita(ground - up * BURIED_DEPTH, up, parent))
+	-- The Astralita the drill was after: a vein going down where the drill
+	-- was boring, just beside the wreck. Dig down next to the drill to find it.
+	local up = Ground.up(site)
+	local angle = math.random() * math.pi * 2
+	for index = 1, VEIN_CRYSTALS do
+		local ground = Ground.ring(site, 6 + index * 0.5, angle + index * 0.5)
+		local depth = BURIED_DEPTH + (index - 1) * VEIN_STEP
+		table.insert(extras, Props.astralita(ground - up * depth, up, parent))
 	end
 	local drops = Folders.child("Drops")
 	for _ = 1, math.random(DEFEAT_SCRAP_MIN, DEFEAT_SCRAP_MAX) do

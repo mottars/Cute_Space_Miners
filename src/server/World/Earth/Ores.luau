@@ -28,7 +28,9 @@ local WHITE = Color3.new(1, 1, 1)
 
 -- How each resource looks: "crystal" (prisms), "nugget" (shiny lumps) or
 -- "speck" (little balls), and the rock's material.
-type Look = { kind: string, material: Enum.Material?, rockTint: number? }
+-- `hidden`: the whole rock lies under the ground, to be dug out.
+type Look = { kind: string, material: Enum.Material?, rockTint: number?, hidden: boolean? }
+local HIDDEN_DEPTH = 2 -- studs of ground over a hidden ore
 local LOOKS: { [string]: Look } = {
 	pedra = { kind = "speck", rockTint = 0 },
 	argila = { kind = "speck", material = Enum.Material.Mud, rockTint = 0.8 },
@@ -46,7 +48,7 @@ local LOOKS: { [string]: Look } = {
 	enxofre = { kind = "crystal", rockTint = 0.3 },
 	obsidiana = { kind = "crystal", material = Enum.Material.Basalt, rockTint = 0.5 },
 	terras_raras = { kind = "crystal", rockTint = 0.15 },
-	astralita = { kind = "crystal", rockTint = 0.2 },
+	astralita = { kind = "crystal", rockTint = 0.2, hidden = true },
 }
 
 -- A CFrame at `position` whose UpVector is `up`.
@@ -123,7 +125,8 @@ function Ores.node(parent: Instance, resource: string, ground: Placement.Ground,
 
 	local model = Parts.model(nil, "Minerio_" .. resource)
 	local base = Placement.standing(ground, rng:NextNumber(0, TAU), 0.5, 0)
-	local center = base * CFrame.new(0, diameter * (0.5 - buried), 0)
+	local lift = if look.hidden then -(diameter * 0.5 + HIDDEN_DEPTH) else diameter * (0.5 - buried)
+	local center = base * CFrame.new(0, lift, 0)
 	local rock = Parts.ball(
 		model,
 		"Rock",
@@ -209,22 +212,6 @@ function Ores.node(parent: Instance, resource: string, ground: Placement.Ground,
 		sparkles.SpreadAngle = Vector2.new(60, 60)
 		sparkles.Size = NumberSequence.new(0.45, 0)
 		sparkles.Parent = rock
-	end
-	if resource == "astralita" then
-		-- A faint column of light, so the rare crystal can be found from afar.
-		local column = Parts.cylinder(
-			model,
-			"LightColumn",
-			40,
-			0.8,
-			base * CFrame.new(0, 20, 0),
-			rgb(150, 230, 255),
-			Enum.Material.Neon
-		)
-		column.Transparency = 0.6
-		column.CanCollide = false
-		column.CanQuery = false
-		Parts.quiet(column)
 	end
 
 	local amount = 3 + rarity
