@@ -204,8 +204,27 @@ buraco de minhoca: `WormholeState`, `WormholeCFrame`, `WormholeRadius`,
 `WormholeSince`); no robô (`LandedAt`, `DefeatedAt`, `DrillSpinning`,
 `Powered`); no jogador, a missão atual (`QuestIndex`, `QuestTitle`,
 `QuestHint`, `QuestCurrent`, `QuestGoal` e outros); nos inimigos
-(`EnemyId` = `drone` ou `nucleo`, `Health`, `MaxHealth`, `State`; os núcleos
-também `Shielded` e `Broken`).
+(`EnemyId` = `drone`, `nucleo` ou `robo`, `Health`, `MaxHealth`, `State`; os
+núcleos também `Shielded` e `Broken`; os robôs dos planetas também
+`RobotKind`, `RobotName`, `RobotLevel` e `BodyId`).
+
+**Robôs dos planetas** (`Systems/RobotSystem`, `src/server/Robots/`)
+
+- Cada corpo de `Robots/Catalog` (todos menos a Terra) tem acampamentos de
+  robôs longe do ponto de pouso; corpos sem chão têm um em volta do mirante.
+  Um acampamento acorda quando um jogador chega a 170 studs, renasce os
+  robôs derrotados (45 s; chefe 90 s) e dorme 15 s depois que todos saem.
+- O nível é o `chapter` do corpo em `bodies.json` (Lua 2, Marte 3, ...,
+  nave-mãe 9): vida, dano, velocidade, alcance e o tempo de aviso antes do
+  ataque vêm de `Catalog.level`. Do nível 4 em diante cada acampamento tem
+  um chefe (coroa, 2,5× vida).
+- Tipos de movimento: `hover`, `walk`, `burrow` (cava por baixo do chão e não
+  leva dano lá). Ataques, sempre avisados no chão: `zap`, `beam` (linha),
+  `bomb` (círculo), `charge` (linha e investida), `slam` (anel; pule!),
+  `leap` (círculo e salto).
+- Os robôs são `Enemy` com `EnemyId = "robo"`: o `CombatSystem` dá o dano, e
+  o `RobotSystem` escuta `EnemySystem.damaged` e `died` (explode, solta
+  sucata e às vezes o mineral principal do corpo).
 
 ## Remotes
 
@@ -236,6 +255,8 @@ Nome no formato `Sistema.Coisa`. O servidor cria todos no `init()`.
 | `Dialog.Show` | servidor → cliente | `{npcId, name, role, color, lines, choices (até 3), token}` |
 | `Dialog.Choose` | cliente → servidor | `token, choice` (0 = tchau; 8/s; o token tem que ser o da conversa aberta; vivo e a até 16 studs do morador) |
 | `Dialog.Close` | servidor → cliente | nenhum |
+| `Robot.Fx` | servidor → clientes a até 350 studs | `kind` (`aim`, `beam`, `circle`, `ring`, `boom`, `wave`, `dust`), `position`, `other?` (fim da linha ou "para cima"), `size?`, `duration?`, `color?` |
+| `Robot.Dust` | servidor → clientes a até 350 studs (não confiável) | igual ao `Robot.Fx`, só `kind = "dust"` |
 
 Cada sistema novo acrescenta aqui os seus, com argumentos e checagens.
 
@@ -255,6 +276,9 @@ mundo fica pronto): uma letra por célula de 5° (`a` = `Heightmap.BIOMES[1]`),
 atributos `Width`, `Height`, `Biomes` e `Places` (JSON). O cliente abre o mapa
 com M, D-pad para baixo ou o botão Mapa.
 
+Robôs: `/robos` lista os robôs e o nível de cada corpo; `/robo [tipo] [nível]`
+cria um robô de teste na sua frente (sem tipo, o do corpo onde você está).
+
 Sistema Solar: `/ir <lugar>` (nome ou id, sem acento, ou começo único de 3+
 letras: `/ir lua`, `/ir marte`, `/ir sol`, `/ir nave`, `/ir terra`) leva a um
 ponto de pouso iluminado, ou ao mirante quando o corpo não tem chão; `/corpos`
@@ -269,6 +293,7 @@ lista os lugares.
 | Sistema Solar | `src/server/World/Bodies/`, `src/server/Systems/TravelDevSystem.luau` (comando `/ir`), `src/client/Controllers/SkyController.luau`, `src/client/Sky/` |
 | Jogabilidade | `InventorySystem`, `KnowledgeSystem`, `MiningSystem`, `PickupSystem`, `CraftingSystem`, `ItemUseSystem`, `src/server/Gameplay/`, `src/client/Gameplay/`, os controllers de HUD, mochila, diário e construção |
 | História e combate | `StorySystem`, `EnemySystem`, `CombatSystem`, `NpcSystem`, `QuestSystem`, `src/server/Story/`, `src/client/Story/`, os controllers de diálogo, missões e combate |
+| Robôs dos planetas | `RobotSystem`, `src/server/Robots/`, `src/client/Controllers/RobotController.luau` |
 
 Os dados em `src/shared/Data` podem ser ajustados por qualquer área, sempre
 rodando `python3 tools/validate_data.py` depois.

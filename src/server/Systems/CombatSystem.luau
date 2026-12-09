@@ -23,6 +23,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameData = require(Shared:WaitForChild("GameData"))
+local Gravity = require(Shared:WaitForChild("Gravity"))
 local Net = require(Shared:WaitForChild("Net"))
 local Tags = require(Shared:WaitForChild("Tags"))
 local VectorMath = require(Shared:WaitForChild("Util"):WaitForChild("VectorMath"))
@@ -130,7 +131,8 @@ end
 
 local function meleeTarget(root: BasePart, aim: Vector3): Model?
 	local origin = root.Position
-	local up = Ground.up(origin)
+	-- "Up" from whatever body the player stands on (not only the Earth).
+	local up = Gravity.upAt(origin, Ground.up(origin))
 	local facing = VectorMath.tangent(root.CFrame.LookVector, up)
 	local flatAim = VectorMath.tangent(aim, up)
 	local swing = if flatAim.Magnitude > 0.5
@@ -245,7 +247,7 @@ local function onAttack(player: Player, aimValue: unknown)
 		return
 	end
 	local damage, ranged, stun = weaponOf(player)
-	local origin = root.Position + Ground.up(root.Position) * 1.5
+	local origin = root.Position + Gravity.upAt(root.Position, Ground.up(root.Position)) * 1.5
 	local target = if ranged then rangedTarget(origin, aim) else meleeTarget(root, aim)
 	if not target then
 		return
