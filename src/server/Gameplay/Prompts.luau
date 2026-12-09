@@ -16,6 +16,8 @@ export type PromptOptions = {
 	distance: number?,
 	holdDuration: number?,
 	name: string?,
+	-- Hide the prompt when a wall is in the way (books inside buildings).
+	lineOfSight: boolean?,
 }
 
 -- The part a prompt or an effect should sit on: the instance itself, the
@@ -43,7 +45,7 @@ function Prompts.create(host: BasePart, options: PromptOptions): ProximityPrompt
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
 	prompt.HoldDuration = options.holdDuration or 0
 	prompt.MaxActivationDistance = options.distance or 10
-	prompt.RequiresLineOfSight = false
+	prompt.RequiresLineOfSight = options.lineOfSight == true
 	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
 	prompt.Parent = host
 	return prompt

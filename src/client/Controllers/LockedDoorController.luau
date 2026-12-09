@@ -31,6 +31,7 @@ local function refresh(door: Instance)
 	end
 	local open = isUnlocked(door)
 	door.CanCollide = not open
+	door.CanQuery = not open -- an open door does not hide the books behind it
 	door.Transparency = if open then 0.85 else 0
 end
 
