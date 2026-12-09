@@ -52,6 +52,7 @@ local DevSystem = require(script.Parent:WaitForChild("DevSystem"))
 -- Tuning
 local TICK = 0.1 -- AI runs at 10 Hz
 local HOVER_HEIGHT = 5 -- studs above the ground
+local HOVER_SEARCH = 100 -- how far below a drone the ground is looked for
 local BOB = 0.6 -- gentle up and down
 local PATROL_SPEED = 8
 local CHASE_SPEED = 13
@@ -60,6 +61,7 @@ local LOSE_RANGE = 55 -- ...until further than this
 local LEASH_RANGE = 75 -- drones never chase further than this from home
 local STANDOFF = 3.5 -- keeps this far from the player, sideways
 local ZAP_RANGE = 7
+local GUARD_SHOT_RANGE = 30 -- guards shoot a laser from this far
 local ZAP_DAMAGE = 8
 local ZAP_INTERVAL = 1.5 -- seconds from one zap to the next
 local TELEGRAPH_TIME = 0.6 -- the eye glows this long before a zap
@@ -69,6 +71,7 @@ local LOOSE_PATROL = 14 -- other drones wander this far from home
 local PERIMETER = 60 -- guards defend this far around the robot
 local AGGRO_DELAY = 3 -- seconds inside the perimeter before the guards come
 local CLOSE_AGGRO = 12 -- ...or this close to a guard, at once
+local TOUCH_AGGRO = 22 -- ...or this close to the robot's feet, at once
 local GUARD_MAX = 5
 local GUARD_RESPAWN = 25 -- seconds
 local GUARD_BURST_GAP = 0.9 -- between drones of the first wave
@@ -198,7 +201,8 @@ local function hoverOver(
 	now: number,
 	phase: number
 ): Vector3
-	local ground = Ground.below(point, 12, 40, true)
+	-- Reaches far down: guards wait high up on the robot's head.
+	local ground = Ground.below(point, 12, HOVER_SEARCH, true)
 	if not ground then
 		return fallbackHeight
 	end
@@ -404,7 +408,8 @@ end
 local nearSince: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 -- A guard's target: the closest player who has stayed inside the
--- perimeter for AGGRO_DELAY seconds, or who is right next to the guard.
+-- perimeter for AGGRO_DELAY seconds, or who is right next to the guard or
+-- touching the robot.
 local function findGuardTarget(position: Vector3, center: Vector3, now: number): Player?
 	local best: Player? = nil
 	local bestDistance = math.huge
@@ -420,7 +425,9 @@ local function findGuardTarget(position: Vector3, center: Vector3, now: number):
 			nearSince[player] = now
 		end
 		local distance = (root.Position - position).Magnitude
-		if (now - since >= AGGRO_DELAY or distance <= CLOSE_AGGRO) and distance < bestDistance then
+		local touching = (root.Position - center).Magnitude <= TOUCH_AGGRO
+		local ready = now - since >= AGGRO_DELAY or distance <= CLOSE_AGGRO or touching
+		if ready and distance < bestDistance then
 			best = player
 			bestDistance = distance
 		end
@@ -428,12 +435,17 @@ local function findGuardTarget(position: Vector3, center: Vector3, now: number):
 	return best
 end
 
+-- Guards shoot a long laser; other drones zap up close.
+local function zapRange(drone: DroneState): number
+	return if drone.center then GUARD_SHOT_RANGE else ZAP_RANGE
+end
+
 local function zap(drone: DroneState, now: number)
 	drone.nextZap = now + ZAP_INTERVAL - TELEGRAPH_TIME
 	setState(drone, "chase")
 	local from = drone.body.Position
 	local root, humanoid = characterOf(drone.target)
-	if root and humanoid and (root.Position - from).Magnitude <= ZAP_RANGE + 1.5 then
+	if root and humanoid and (root.Position - from).Magnitude <= zapRange(drone) + 1.5 then
 		humanoid:TakeDamage(ZAP_DAMAGE)
 		EnemySystem.effect("zap", from, root.Position)
 	else
@@ -519,7 +531,7 @@ local function tickDrone(drone: DroneState, now: number)
 		local toward = if flat.Magnitude > 0.1 then flat.Unit else drone.facing
 		steer(drone, targetRoot.Position - toward * STANDOFF, CHASE_SPEED, now)
 		drone.facing = toward
-		if offset.Magnitude <= ZAP_RANGE and now >= drone.nextZap then
+		if offset.Magnitude <= zapRange(drone) and now >= drone.nextZap then
 			setState(drone, "charge")
 			drone.chargeUntil = now + TELEGRAPH_TIME
 			drone.alignPosition.Position = position
