@@ -20,6 +20,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Gravity = require(Shared:WaitForChild("Gravity"))
+local RocketRide = require(Shared:WaitForChild("Util"):WaitForChild("RocketRide"))
 local VectorMath = require(Shared:WaitForChild("Util"):WaitForChild("VectorMath"))
 
 local Settings = Config.Camera
@@ -27,6 +28,7 @@ local Settings = Config.Camera
 local RENDER_STEP_NAME = "CuteSpaceMinersCamera"
 local STICK_DEADZONE = 0.15
 local COLLISION_PADDING = 0.6
+local RIDE_DISTANCE = 34 -- camera distance while riding a rocket
 
 local GravityCamera = {}
 
@@ -57,6 +59,7 @@ local touchYaw = 0
 local touchTilt = 0
 local pinchDistance: number? = nil
 
+local ignoredRocket: Instance? = nil -- rocket left out of the camera ray
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = true
@@ -160,7 +163,16 @@ local function update(dt: number)
 	focus = current
 
 	-- Pull the camera in if something (like the planet) is in the way.
-	local offset = -look * distance
+	-- Riding a rocket, look at it from outside instead.
+	local seat = RocketRide.seatOf(root.Parent)
+	local rocket = seat and seat.Parent
+	local offset = -look * (if rocket then math.max(distance, RIDE_DISTANCE) else distance)
+	if rocket ~= ignoredRocket and root.Parent then
+		ignoredRocket = rocket
+		rayParams.FilterDescendantsInstances = if rocket
+			then { root.Parent :: Instance, rocket }
+			else { root.Parent :: Instance }
+	end
 	local hit = Workspace:Raycast(current, offset, rayParams)
 	local cameraPosition = if hit
 		then current + offset.Unit * math.max(hit.Distance - COLLISION_PADDING, 0.5)
@@ -261,6 +273,7 @@ end
 -- Start behind the character when it spawns.
 local function onCharacterAdded(character: Model)
 	rayParams.FilterDescendantsInstances = { character }
+	ignoredRocket = nil
 	local root = character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
 	if root then
 		up = gravityUp(root.Position, root.CFrame.UpVector)

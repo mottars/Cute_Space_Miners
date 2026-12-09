@@ -351,6 +351,7 @@ local function setupBook(book: Instance): (() -> ())?
 		objectText = bookTitle(book),
 		distance = BOOK_DISTANCE,
 		name = "ReadPrompt",
+		lineOfSight = true,
 	})
 	local triggered = prompt.Triggered:Connect(function(player)
 		onRead(player, book, host)

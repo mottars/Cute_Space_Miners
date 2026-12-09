@@ -22,6 +22,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Gravity = require(Shared:WaitForChild("Gravity"))
+local RocketRide = require(Shared:WaitForChild("Util"):WaitForChild("RocketRide"))
 local VectorMath = require(Shared:WaitForChild("Util"):WaitForChild("VectorMath"))
 
 local Client = script.Parent.Parent
@@ -185,7 +186,38 @@ local function setupCharacter(character: Model)
 	CharacterState.root = root
 	CharacterState.humanoid = humanoid
 
+	-- Inside a rocket the body is hidden and held on the cabin seat.
+	local riding = false
+	local function setRiding(on: boolean)
+		if riding == on then
+			return
+		end
+		riding = on
+		root.CanCollide = not on
+		for _, descendant in character:GetDescendants() do
+			if descendant:IsA("BasePart") or descendant:IsA("Decal") then
+				descendant.LocalTransparencyModifier = if on then 1 else 0
+			end
+		end
+	end
+
 	local function step(dt: number)
+		local seat = RocketRide.seatOf(character)
+		if seat and humanoid.Health > 0 then
+			setRiding(true)
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = seat.CFrame
+			align.CFrame = seat.CFrame.Rotation
+			up = seat.CFrame.UpVector
+			facing = seat.CFrame.LookVector
+			CharacterState.grounded = true
+			CharacterState.swimming = false
+			CharacterState.dashing = false
+			return
+		end
+		setRiding(false)
+
 		if humanoid.Health <= 0 then
 			-- Keep pulling the body toward the planet so it does not drift
 			-- off into space while waiting to respawn.
