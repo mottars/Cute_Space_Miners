@@ -64,6 +64,8 @@ local ZAP_RANGE = 7
 local GUARD_SHOT_RANGE = 30 -- guards shoot a laser from this far
 local ZAP_DAMAGE = 8
 local ZAP_INTERVAL = 1.5 -- seconds from one zap to the next
+local GUARD_DAMAGE = 3 -- a guard's laser hurts less (there are five of them)
+local GUARD_INTERVAL = 3 -- ...and fires less often
 local TELEGRAPH_TIME = 0.6 -- the eye glows this long before a zap
 local PATROL_MIN = 26 -- guards patrol a ring this far from home...
 local PATROL_MAX = 44 -- ...to this far
@@ -441,12 +443,13 @@ local function zapRange(drone: DroneState): number
 end
 
 local function zap(drone: DroneState, now: number)
-	drone.nextZap = now + ZAP_INTERVAL - TELEGRAPH_TIME
+	local interval = if drone.center then GUARD_INTERVAL else ZAP_INTERVAL
+	drone.nextZap = now + interval - TELEGRAPH_TIME
 	setState(drone, "chase")
 	local from = drone.body.Position
 	local root, humanoid = characterOf(drone.target)
 	if root and humanoid and (root.Position - from).Magnitude <= zapRange(drone) + 1.5 then
-		humanoid:TakeDamage(ZAP_DAMAGE)
+		humanoid:TakeDamage(if drone.center then GUARD_DAMAGE else ZAP_DAMAGE)
 		EnemySystem.effect("zap", from, root.Position)
 	else
 		-- Missed: the zap fizzles into the air.
