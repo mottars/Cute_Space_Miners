@@ -30,6 +30,7 @@
     "Workspace": {
       "$properties": {
         "Gravity": 0,
+        "FallenPartsDestroyHeight": -50000,
         "StreamingEnabled": false
       }
     },
