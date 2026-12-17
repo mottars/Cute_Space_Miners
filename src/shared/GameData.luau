@@ -94,6 +94,9 @@ export type Body = {
 	orbitDistance: number, -- studs from the parent's centre
 	orbitAngle: number, -- degrees around the parent, in the ecliptic
 	radius: number, -- studs
+	-- Radius the body's details were designed at; it is built at this size
+	-- and scaled up to `radius` (see World/Bodies).
+	detailRadius: number?,
 	gravity: number, -- surface gravity in g (see Config.Gravity.OneG)
 	influence: number, -- sphere of influence, in body radii
 	core: { k: number, q: number }, -- core radius fraction and density ratio

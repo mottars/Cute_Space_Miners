@@ -156,16 +156,17 @@ local function update(dt: number)
 	local right = forward:Cross(up)
 	local look = CFrame.fromAxisAngle(right, pitch):VectorToWorldSpace(forward)
 
-	local target = root.Position + up * Settings.FocusHeight
-	local current: Vector3 = if focus
+	-- Riding a rocket, follow its seat exactly (it can move thousands of
+	-- studs per second) and look at it from outside.
+	local seat = RocketRide.seatOf(root.Parent)
+	local rocket = seat and seat.Parent
+	local target = (if seat then seat.Position else root.Position) + up * Settings.FocusHeight
+	local current: Vector3 = if focus and not seat
 		then focus:Lerp(target, VectorMath.smoothAlpha(Settings.FocusFollow, dt))
 		else target
 	focus = current
 
 	-- Pull the camera in if something (like the planet) is in the way.
-	-- Riding a rocket, look at it from outside instead.
-	local seat = RocketRide.seatOf(root.Parent)
-	local rocket = seat and seat.Parent
 	local offset = -look * (if rocket then math.max(distance, RIDE_DISTANCE) else distance)
 	if rocket ~= ignoredRocket and root.Parent then
 		ignoredRocket = rocket
