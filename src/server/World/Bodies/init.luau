@@ -99,6 +99,18 @@ local function earthPosition(contexts: { Types.BodyContext }): Vector3
 	return Vector3.zero
 end
 
+-- Bodies with a "detailRadius" in Data/bodies.json are dressed at that
+-- smaller radius (where their craters, volcanoes and rocks were designed)
+-- and then the whole body is scaled up to its real radius, so every detail
+-- grows with it.
+local function detailRadius(context: Types.BodyContext): number
+	local detail = context.data.detailRadius
+	if detail and detail > 0 and detail < context.radius then
+		return detail
+	end
+	return context.radius
+end
+
 local function makeBody(
 	context: Types.BodyContext,
 	byId: { [string]: Types.BodyContext },
@@ -152,7 +164,7 @@ local function makeBody(
 		id = context.id,
 		data = data,
 		center = center,
-		radius = context.radius,
+		radius = detailRadius(context),
 		axis = axis,
 		front = front,
 		east = east,
@@ -163,7 +175,7 @@ local function makeBody(
 		ground = ground,
 		decorations = decorations,
 		rng = Random.new(seedOf(context.id)),
-		visualRadius = context.radius,
+		visualRadius = detailRadius(context),
 		landing = frame.towardSun,
 	}
 end
@@ -188,6 +200,30 @@ local function buildPlain(body: Build.Body)
 	body.landing = Build.litNear(body, body.front, 20)
 end
 
+local function scaleUp(body: Build.Body, factor: number)
+	local model = body.context.model
+	local holder = Instance.new("Model")
+	holder.Name = "Scaling"
+	local folders = { body.ground, body.decorations }
+	for _, folder in folders do
+		folder.Parent = holder
+	end
+	holder.WorldPivot = CFrame.new(body.center)
+	holder.Parent = model
+	local ok, message = pcall(function()
+		holder:ScaleTo(factor)
+	end)
+	if not ok then
+		warn(`[Bodies] {body.id} could not be scaled: {message}`)
+	end
+	for _, folder in folders do
+		folder.Parent = model
+	end
+	holder:Destroy()
+	body.visualRadius *= factor
+	body.radius = body.context.radius
+end
+
 local function hasGround(body: Build.Body): boolean
 	return body.ground:FindFirstChildWhichIsA("BasePart") ~= nil
 end
@@ -210,7 +246,7 @@ function Bodies.buildAll(contexts: { Types.BodyContext })
 		local body = makeBody(context, byId, earth, frame)
 		context.model:SetAttribute("Axis", body.axis)
 		context.model:SetAttribute("Front", body.front)
-		context.model:SetAttribute("VisualRadius", body.radius)
+		context.model:SetAttribute("VisualRadius", body.context.radius)
 		table.insert(bodies, body)
 	end
 
@@ -223,6 +259,9 @@ function Bodies.buildAll(contexts: { Types.BodyContext })
 		if body.data.walkable and not hasGround(body) then
 			-- Never leave a walkable body without ground.
 			buildPlain(body)
+		end
+		if body.radius < body.context.radius then
+			scaleUp(body, body.context.radius / body.radius)
 		end
 		local model = body.context.model
 		model:SetAttribute("VisualRadius", body.visualRadius)

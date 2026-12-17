@@ -267,7 +267,20 @@ Digite no chat. Um sistema registra os seus no `init()` com
 `/ajuda` lista todos.
 
 Foguete de teste: `/foguete <lugar>` cria um foguete na sua frente; segure E
-para lançar e ele leva você até o lugar (os mesmos pontos do `/ir`). O painel
+para lançar e ele leva você até o lugar (os mesmos pontos do `/ir`). O voo
+(`Shared/Util/RocketFlight`) sobe pela normal do chão, contorna todos os
+corpos, vira e pousa de ré pela normal do destino. O servidor põe o plano no
+foguete (atributos `FlightPlan` e `FlightStart`) e cada cliente move o
+foguete (`RocketFlightController`). No destino o foguete espera para levar
+você de volta.
+
+Água no chão (`Gameplay/GroundWater`): buracos cavados na Terra abaixo do
+lençol d'água (nível do mar + 2 studs) enchem de água, e água do mar, rio ou
+lago ao lado de um buraco escorre para ele e pelos túneis cavados, sem subir
+acima do próprio nível.
+
+Corpos com `detailRadius` em `bodies.json` são montados nesse raio e depois
+ampliados (`Model:ScaleTo`) até o `radius`, para os detalhes crescerem junto. O painel
 🛠️ Adm (só no Studio, à esquerda da tela) tem botões para viajar, chamar o
 foguete, ganhar itens e mudar a história.
 

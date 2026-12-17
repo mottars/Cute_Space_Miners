@@ -236,23 +236,13 @@ local function cannotLandMessage(body: GameData.Body): string
 	return `{body.name} é feito de gás, não dá para pousar! Você está num mirante.`
 end
 
-local function travel(player: Player, args: { string }): string?
-	if #args == 0 then
-		return "Use /ir <lugar>, por exemplo /ir lua. A lista está em /corpos."
-	end
-	if not World.isReady() then
-		return "O Sistema Solar ainda está sendo construído. Tente de novo já já!"
-	end
-	local typed = table.concat(args, " ")
-	local bodyId, problem = findBody(typed)
-	if not bodyId then
-		return problem or "Use /ir <lugar>, por exemplo /ir lua."
-	end
+-- Where a trip to a body ends: the ground point, its up and the arrival
+-- message (or nil and a reason).
+local function spotFor(bodyId: string): (Vector3?, Vector3?, string)
 	local body = GameData.bodies[bodyId]
 	if not body then
-		return `Não conheço "{typed}".`
+		return nil, nil, `Não conheço "{bodyId}".`
 	end
-
 	local ground: Vector3?, up: Vector3?
 	local message: string
 	if bodyId == "earth" then
@@ -266,16 +256,39 @@ local function travel(player: Player, args: { string }): string?
 		message = cannotLandMessage(body)
 	end
 	if not (ground and up) then
-		return `Não achei um lugar seguro em {body.name}.`
+		return nil, nil, `Não achei um lugar seguro em {body.name}.`
 	end
-	if not placeCharacter(player, ground, up) then
-		return "Seu personagem ainda não apareceu. Tente de novo!"
-	end
+	return ground, up, message
+end
 
+-- A "did you know?" about the body, on arrival.
+local function sendFact(player: Player, bodyId: string)
 	local fact = randomFact(bodyId)
 	if fact then
 		NotifySystem.send(player, `Você sabia? {fact}`, "science")
 	end
+end
+
+local function travel(player: Player, args: { string }): string?
+	if #args == 0 then
+		return "Use /ir <lugar>, por exemplo /ir lua. A lista está em /corpos."
+	end
+	if not World.isReady() then
+		return "O Sistema Solar ainda está sendo construído. Tente de novo já já!"
+	end
+	local typed = table.concat(args, " ")
+	local bodyId, problem = findBody(typed)
+	if not bodyId then
+		return problem or "Use /ir <lugar>, por exemplo /ir lua."
+	end
+	local ground, up, message = spotFor(bodyId)
+	if not (ground and up) then
+		return message
+	end
+	if not placeCharacter(player, ground, up) then
+		return "Seu personagem ainda não apareceu. Tente de novo!"
+	end
+	sendFact(player, bodyId)
 	return message
 end
 
@@ -336,9 +349,12 @@ local function checkPlayer(player: Player, list: { Danger })
 	end
 end
 
--- For other dev tools (the test rocket): travels like "/ir <lugar>".
+-- For other dev tools (the test rocket).
 TravelDevSystem.travel = travel
 TravelDevSystem.findBody = findBody
+TravelDevSystem.spotFor = spotFor
+TravelDevSystem.placeCharacter = placeCharacter
+TravelDevSystem.sendFact = sendFact
 
 function TravelDevSystem.init()
 	DevSystem.register(

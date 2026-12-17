@@ -1,35 +1,39 @@
 --!strict
 -- Studio only: a test rocket to visit the other worlds before the real
 -- rocket exists (stage 3). "/foguete lua" builds a little rocket in front
--- of you; walk to its door and hold E to get in. After a countdown it
--- flies up with you inside and lands you on the destination (the same
--- spots as "/ir").
+-- of you; walk to its door and hold E to get in. After a countdown it takes
+-- off straight up from the ground, flies around every planet and moon in
+-- the way, flips over and lands tail first on the destination (the same
+-- spots as "/ir"). The path is Shared/Util/RocketFlight; each client moves
+-- the rocket along it (Controllers/RocketFlightController). Once landed,
+-- the rocket waits there to take you back.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameData = require(Shared:WaitForChild("GameData"))
 local Gravity = require(Shared:WaitForChild("Gravity"))
+local RocketFlight = require(Shared:WaitForChild("Util"):WaitForChild("RocketFlight"))
 local RocketRide = require(Shared:WaitForChild("Util"):WaitForChild("RocketRide"))
 
 local DevSystem = require(script.Parent:WaitForChild("DevSystem"))
 local NotifySystem = require(script.Parent:WaitForChild("NotifySystem"))
 local TravelDevSystem = require(script.Parent:WaitForChild("TravelDevSystem"))
+local World = require(script.Parent:WaitForChild("World"))
 
 local RocketDevSystem = {}
 
-local FLIGHT_SECONDS = 4
-local FLIGHT_HEIGHT = 420 -- studs climbed before the jump to the destination
 local IN_FRONT = 14
 local COUNTDOWN = 3 -- seconds inside before take-off
 local BODY_WIDTH = 10 -- the cabin fits a player
 local BODY_LENGTH = 20
 local BODY_BOTTOM = 3 -- the body stands on its fins
 local SEAT_HEIGHT = 9 -- rider's body centre, above the ground
+local OBSTACLE_MARGIN = 40 -- studs of space kept around every body
+local STEP_OUT = 6 -- studs from the door where you get out
 
 local rockets: { [Player]: Model } = {}
 local flying: { [Player]: boolean } = {}
@@ -199,7 +203,7 @@ local function buildRocket(
 	label.Parent = sign
 	sign.Parent = model
 
-	model.PrimaryPart = body
+	model.WorldPivot = base -- the pivot is the base on the ground
 	return model, door, seat, fire
 end
 
@@ -222,49 +226,156 @@ local function cleanup(player: Player)
 	flying[player] = nil
 end
 
-local function launch(player: Player, rocket: Model, fire: ParticleEmitter, bodyId: string)
-	local start = rocket:GetPivot()
-	local up = start.UpVector
-	fire.Enabled = true
-
-	local elapsed = 0
-	local connection: RBXScriptConnection
-	connection = RunService.Heartbeat:Connect(function(dt: number)
-		if rockets[player] ~= rocket or not rocket.Parent then
-			connection:Disconnect()
-			return
-		end
-		elapsed += dt
-		local t = math.min(elapsed / FLIGHT_SECONDS, 1)
-		local lift = up * (FLIGHT_HEIGHT * t * t)
-		local shake = CFrame.Angles(0, math.sin(elapsed * 40) * 0.01, 0)
-		rocket:PivotTo((start + lift) * shake)
-		if t >= 1 then
-			connection:Disconnect()
-			leaveSeat(player)
-			local message = TravelDevSystem.travel(player, { bodyId })
-			if message then
-				NotifySystem.send(player, message, "good")
+-- The body whose surface is nearest to a point.
+local function bodyAt(position: Vector3): string?
+	local best: string? = nil
+	local bestGap = math.huge
+	for _, body in GameData.bodyList do
+		local context = World.getContext(body.id)
+		if context then
+			local gap = (position - context.center).Magnitude - context.radius
+			if gap < bestGap then
+				best = body.id
+				bestGap = gap
 			end
-			cleanup(player)
+		end
+	end
+	return best
+end
+
+-- Every body as a sphere the rocket flies around (rings and clouds too).
+local function obstacles(): { RocketFlight.Obstacle }
+	local list: { RocketFlight.Obstacle } = {}
+	for _, body in GameData.bodyList do
+		local context = World.getContext(body.id)
+		if context then
+			local visual = context.model:GetAttribute("VisualRadius")
+			local radius =
+				math.max(if typeof(visual) == "number" then visual else 0, context.radius)
+			table.insert(
+				list,
+				{ center = context.center, radius = radius * 1.08 + OBSTACLE_MARGIN }
+			)
+		end
+	end
+	return list
+end
+
+-- Studs of the straight climb (or drop) on a body: higher on big ones.
+local function straightPart(bodyId: string?): number
+	local context = if bodyId then World.getContext(bodyId) else nil
+	local radius = if context then context.radius else 200
+	return math.clamp(120 + radius * 0.3, 150, 450)
+end
+
+-- Ground under a point, ignoring the rocket and the player.
+local function groundBelow(position: Vector3, up: Vector3, ignore: { Instance }): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	params.IgnoreWater = true
+	local hit = Workspace:Raycast(position + up * 20, -up * 60, params)
+	return if hit then hit.Position else position
+end
+
+type Trip = {
+	player: Player,
+	rocket: Model,
+	fire: ParticleEmitter,
+	prompt: ProximityPrompt,
+	label: TextLabel?,
+	destination: string,
+}
+
+local function nameOf(bodyId: string): string
+	local body = GameData.bodies[bodyId]
+	return if body then body.name else bodyId
+end
+
+-- Points the rocket (door prompt and sign) at a destination.
+local function setDestination(trip: Trip, bodyId: string, back: boolean)
+	trip.destination = bodyId
+	local name = nameOf(bodyId)
+	trip.prompt.ActionText = if back then "Voltar" else "Entrar"
+	trip.prompt.ObjectText = `Foguete para {name}`
+	trip.prompt.Enabled = true
+	local label = trip.label
+	if label then
+		label.Text = `🚀 Para: {name}`
+	end
+end
+
+-- After touchdown: the player steps out by the door and the rocket waits
+-- to take them back.
+local function arrive(trip: Trip, plan: RocketFlight.Plan, origin: string?, message: string)
+	local player, rocket = trip.player, trip.rocket
+	local landed = RocketFlight.sample(plan, plan.total)
+	rocket:PivotTo(landed)
+	rocket:SetAttribute(RocketFlight.PLAN_ATTRIBUTE, nil)
+	rocket:SetAttribute(RocketFlight.START_ATTRIBUTE, nil)
+	trip.fire.Enabled = false
+	leaveSeat(player)
+	flying[player] = nil
+
+	local up = landed.UpVector
+	local door = landed * CFrame.new(0, 0, -(BODY_WIDTH / 2 + STEP_OUT))
+	local ignore: { Instance } = { rocket }
+	if player.Character then
+		table.insert(ignore, player.Character)
+	end
+	TravelDevSystem.placeCharacter(player, groundBelow(door.Position, up, ignore), up)
+	NotifySystem.send(player, message, "good")
+	TravelDevSystem.sendFact(player, trip.destination)
+	if origin and origin ~= trip.destination then
+		setDestination(trip, origin, true)
+	else
+		trip.prompt.Enabled = true
+	end
+end
+
+local function launch(trip: Trip)
+	local player, rocket = trip.player, trip.rocket
+	local start = rocket:GetPivot()
+	local origin = bodyAt(start.Position)
+	local ground, up, message = TravelDevSystem.spotFor(trip.destination)
+	if not (ground and up) then
+		NotifySystem.send(player, message, "warning")
+		leaveSeat(player)
+		flying[player] = nil
+		trip.prompt.Enabled = true
+		return
+	end
+	local built = RocketFlight.build({
+		start = start,
+		ground = ground,
+		up = up,
+		climb = straightPart(origin),
+		drop = straightPart(trip.destination),
+		obstacles = obstacles(),
+	})
+	-- Use exactly what the clients will read.
+	local encoded = RocketFlight.encode(built)
+	local plan = RocketFlight.decode(encoded) or built
+	rocket:SetAttribute(RocketFlight.PLAN_ATTRIBUTE, encoded)
+	rocket:SetAttribute(RocketFlight.START_ATTRIBUTE, Workspace:GetServerTimeNow())
+	trip.fire.Enabled = true
+	task.delay(plan.total, function()
+		if rockets[player] == rocket and rocket.Parent then
+			arrive(trip, plan, origin, message)
 		end
 	end)
 end
 
 -- The player climbs in; after a short countdown the rocket takes off.
-local function board(
-	player: Player,
-	rocket: Model,
-	seat: BasePart,
-	fire: ParticleEmitter,
-	bodyId: string
-)
+local function board(trip: Trip, seat: BasePart)
+	local player, rocket = trip.player, trip.rocket
 	if flying[player] then
 		return
 	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not character or not humanoid or humanoid.Health <= 0 then
+		trip.prompt.Enabled = true
 		return
 	end
 	flying[player] = true
@@ -286,7 +397,7 @@ local function board(
 			task.wait(1)
 		end
 		if rockets[player] == rocket then
-			launch(player, rocket, fire, bodyId)
+			launch(trip)
 		end
 	end)
 end
@@ -304,7 +415,6 @@ local function spawnRocket(player: Player, args: { string }): string?
 	if #args == 0 or not bodyId then
 		return problem or "Use /foguete <lugar>, por exemplo /foguete lua."
 	end
-	local body = GameData.bodies[bodyId]
 	cleanup(player)
 
 	local up = Gravity.upAt(root.Position, root.CFrame.UpVector)
@@ -313,30 +423,34 @@ local function spawnRocket(player: Player, args: { string }): string?
 		forward = root.CFrame.RightVector
 	end
 	local spot = root.Position + forward.Unit * IN_FRONT
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character :: Instance }
-	local hit = Workspace:Raycast(spot + up * 20, -up * 60, params)
-	local ground = if hit then hit.Position else spot - up * 3
-	-- Door facing the player.
+	local ground = groundBelow(spot, up, { character :: Instance })
+	-- Door facing the player, standing straight up from the ground.
 	local base = CFrame.lookAt(ground, ground - forward.Unit, up)
 
-	local name = if body then body.name else bodyId
+	local name = nameOf(bodyId)
 	local rocket, door, seat, fire = buildRocket(base, `🚀 Para: {name}`)
 	rocket.Parent = Workspace
 	rockets[player] = rocket
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Entrar"
-	prompt.ObjectText = `Foguete para {name}`
 	prompt.HoldDuration = 0.5
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = door
+	local sign = rocket:FindFirstChildWhichIsA("BillboardGui")
+	local trip: Trip = {
+		player = player,
+		rocket = rocket,
+		fire = fire,
+		prompt = prompt,
+		label = if sign then sign:FindFirstChildWhichIsA("TextLabel") else nil,
+		destination = bodyId,
+	}
+	setDestination(trip, bodyId, false)
 	prompt.Triggered:Connect(function(who: Player)
-		if who == player then
+		if who == player and not flying[player] then
 			prompt.Enabled = false
-			board(player, rocket, seat, fire, bodyId)
+			board(trip, seat)
 		end
 	end)
 	CollectionService:AddTag(rocket, "DevRocket")

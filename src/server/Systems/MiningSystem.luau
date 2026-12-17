@@ -9,7 +9,8 @@
 --             after 90-180 s. Optional NoRespawn = true destroys it instead.
 --   Terrain   with a tool of tier 1 or more: digs a small hole and gives a
 --             resource by the voxel material (rock -> pedra, sand -> areia,
---             ...). Never inside the village and never in water.
+--             ...). Never inside the village. Under water you dig the ground
+--             below it; holes fill with water (see Gameplay/GroundWater).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +26,7 @@ local InventorySystem = require(script.Parent.InventorySystem)
 local NotifySystem = require(script.Parent.NotifySystem)
 
 local Gameplay = script.Parent.Parent:WaitForChild("Gameplay")
+local GroundWater = require(Gameplay:WaitForChild("GroundWater"))
 local PlayerCheck = require(Gameplay:WaitForChild("PlayerCheck"))
 local Visibility = require(Gameplay:WaitForChild("Visibility"))
 
@@ -198,8 +200,9 @@ end
 -- Terrain
 ----------------------------------------------------------------------------
 
--- The solid material with the most terrain around a point (nil: only air).
-local function dominantMaterial(point: Vector3): Enum.Material?
+-- The solid material with the most terrain around a point (nil: no solid
+-- ground), and whether there is water there.
+local function dominantMaterial(point: Vector3): (Enum.Material?, boolean)
 	local corner = Vector3.new(
 		math.floor(point.X / VOXEL + 0.5) * VOXEL - VOXEL,
 		math.floor(point.Y / VOXEL + 0.5) * VOXEL - VOXEL,
@@ -210,8 +213,9 @@ local function dominantMaterial(point: Vector3): Enum.Material?
 		return Workspace.Terrain:ReadVoxels(region, VOXEL)
 	end)
 	if not ok or not materials or not occupancies then
-		return nil
+		return nil, false
 	end
+	local water = false
 	local totals: { [Enum.Material]: number } = {}
 	local size: Vector3 = materials.Size
 	for x = 1, size.X do
@@ -219,7 +223,9 @@ local function dominantMaterial(point: Vector3): Enum.Material?
 			for z = 1, size.Z do
 				local material: Enum.Material = materials[x][y][z]
 				local occupancy: number = occupancies[x][y][z]
-				if material ~= Enum.Material.Air and occupancy > 0 then
+				if material == Enum.Material.Water then
+					water = water or occupancy > 0
+				elseif material ~= Enum.Material.Air and occupancy > 0 then
 					totals[material] = (totals[material] or 0) + occupancy
 				end
 			end
@@ -233,7 +239,7 @@ local function dominantMaterial(point: Vector3): Enum.Material?
 			bestAmount = amount
 		end
 	end
-	return best
+	return best, water
 end
 
 local function digTerrain(player: Player, root: BasePart, point: Vector3)
@@ -249,12 +255,11 @@ local function digTerrain(player: Player, root: BasePart, point: Vector3)
 		warnPlayer(player, "village", "Não dá para cavar dentro da vila! 🏡")
 		return
 	end
-	local material = dominantMaterial(point)
+	local material, water = dominantMaterial(point)
 	if not material then
-		return
-	end
-	if material == Enum.Material.Water then
-		warnPlayer(player, "water", "Não dá para cavar na água! 💧")
+		if water then
+			warnPlayer(player, "water", "Aqui só tem água! Mire no chão. 💧")
+		end
 		return
 	end
 	local resourceId = TERRAIN_RESOURCES[material]
@@ -264,6 +269,7 @@ local function digTerrain(player: Player, root: BasePart, point: Vector3)
 	end
 
 	Workspace.Terrain:FillBall(point, DIG_RADIUS, Enum.Material.Air)
+	GroundWater.afterDig(point, DIG_RADIUS)
 	if resourceId then
 		give(player, resourceId, if toolTier >= BONUS_TIER then 2 else 1, point)
 	else
