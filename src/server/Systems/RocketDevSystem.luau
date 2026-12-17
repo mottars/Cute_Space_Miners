@@ -74,7 +74,7 @@ local function buildRocket(
 	local upright = CFrame.Angles(0, 0, math.pi / 2) -- cylinders run along X
 	local white = Color3.fromRGB(245, 245, 255)
 	local pink = Color3.fromRGB(255, 110, 140)
-	local body = part(
+	part(
 		model,
 		"Body",
 		Enum.PartType.Cylinder,
