@@ -60,6 +60,12 @@ local touchTilt = 0
 local pinchDistance: number? = nil
 
 local ignoredRocket: Instance? = nil -- rocket left out of the camera ray
+-- Riding a rocket: the camera slides behind it, looking where it goes.
+local CHASE_TURN = 3 -- how fast the chase direction follows the rocket
+local CHASE_FULL_SPEED = 200 -- studs/s at which the camera is fully behind
+local lastSeatPosition: Vector3? = nil
+local chaseLook: Vector3? = nil
+local chaseUp: Vector3? = nil
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = true
@@ -123,7 +129,9 @@ local function update(dt: number)
 
 	-- Follow the character's up smoothly, carrying "forward" along so the
 	-- view does not spin while walking around the planet.
-	local targetUp = gravityUp(root.Position, up)
+	-- In a rocket the hidden body trails the seat by a frame: use the seat.
+	local riding = RocketRide.seatOf(root.Parent)
+	local targetUp = gravityUp(if riding then riding.Position else root.Position, up)
 	local newUp = up:Lerp(targetUp, VectorMath.smoothAlpha(Settings.UpFollow, dt))
 	newUp = if newUp.Magnitude > 1e-3 then newUp.Unit else targetUp
 	forward = VectorMath.rotationBetween(up, newUp):VectorToWorldSpace(forward)
@@ -155,6 +163,44 @@ local function update(dt: number)
 
 	local right = forward:Cross(up)
 	local look = CFrame.fromAxisAngle(right, pitch):VectorToWorldSpace(forward)
+	local viewUp = up
+
+	-- In a flying rocket, blend toward a view from behind, along its
+	-- motion, so you see it fly forward; at low speed (countdown, touchdown)
+	-- the normal camera is back.
+	local ridingSeat = riding
+	if ridingSeat then
+		local seatPosition = ridingSeat.Position
+		local previous = lastSeatPosition
+		if previous and dt > 0 then
+			local velocity = (seatPosition - previous) / dt
+			local speed = velocity.Magnitude
+			if speed > 1 then
+				local direction = velocity / speed
+				local current = chaseLook
+				chaseLook = if current
+					then current:Lerp(direction, VectorMath.smoothAlpha(CHASE_TURN, dt))
+					else direction
+			end
+			local chase = chaseLook
+			local weight = math.clamp(speed / CHASE_FULL_SPEED, 0, 1)
+			if chase and chase.Magnitude > 0.05 and weight > 0 then
+				local blended = look:Lerp(chase.Unit, weight)
+				if blended.Magnitude > 0.05 then
+					look = blended.Unit
+				end
+			end
+		end
+		lastSeatPosition = seatPosition
+		-- An up that turns with the view, so looking straight up or down
+		-- (climb and landing) never flips the picture.
+		chaseUp = VectorMath.tangent((chaseUp or up):Lerp(up, VectorMath.smoothAlpha(2, dt)), look)
+		viewUp = chaseUp :: Vector3
+	else
+		lastSeatPosition = nil
+		chaseLook = nil
+		chaseUp = nil
+	end
 
 	-- Riding a rocket, follow its seat exactly (it can move thousands of
 	-- studs per second) and look at it from outside.
@@ -179,7 +225,7 @@ local function update(dt: number)
 		then current + offset.Unit * math.max(hit.Distance - COLLISION_PADDING, 0.5)
 		else current + offset
 
-	local cameraCFrame = CFrame.lookAt(cameraPosition, cameraPosition + look, up)
+	local cameraCFrame = CFrame.lookAt(cameraPosition, cameraPosition + look, viewUp)
 	if shakeTimeLeft > 0 then
 		shakeTimeLeft = math.max(shakeTimeLeft - dt, 0)
 		local amount = shakeStrength * (shakeTimeLeft / shakeDuration)
