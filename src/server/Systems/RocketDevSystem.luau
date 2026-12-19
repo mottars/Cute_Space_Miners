@@ -203,7 +203,14 @@ local function buildRocket(
 	label.Parent = sign
 	sign.Parent = model
 
-	model.WorldPivot = base -- the pivot is the base on the ground
+	-- The pivot is an invisible part at the base, on the ground, with the
+	-- nose along its UpVector. A PrimaryPart (unlike WorldPivot) is the same
+	-- on every client, so the rocket points along its path everywhere.
+	local pivot = part(model, "Base", Enum.PartType.Block, Vector3.one, base, white)
+	pivot.Transparency = 1
+	pivot.CanCollide = false
+	pivot.CanQuery = false
+	model.PrimaryPart = pivot
 	return model, door, seat, fire
 end
 

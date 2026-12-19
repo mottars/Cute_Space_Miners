@@ -30,9 +30,9 @@ local AVOID_PASSES = 24
 local CLIMB_TIME = 3.5 -- seconds
 local DROP_TIME = 4.5
 local FLIP_TIME = 2.5 -- the last seconds of the cruise
-local MIN_CRUISE = 4
-local MAX_CRUISE = 16
-local CRUISE_SPEED = 2400 -- studs/s that add one second of cruise
+local MIN_CRUISE = 5
+local MAX_CRUISE = 24
+local CRUISE_SPEED = 1800 -- studs/s that add one second of cruise
 local ENDPOINT_CLEARANCE = 15 -- studs kept between an endpoint and a shrunk obstacle
 
 export type Obstacle = { center: Vector3, radius: number }

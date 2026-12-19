@@ -68,6 +68,9 @@ local function update()
 			flights[rocket] = nil
 			continue
 		end
+		if not rocket.PrimaryPart then
+			continue -- still arriving: its pivot (the Base part) is not here yet
+		end
 		local time = math.min(now - flight.start, flight.plan.total)
 		rocket:PivotTo(RocketFlight.sample(flight.plan, time))
 	end
