@@ -8,6 +8,7 @@ export type Step = {
 	hint: string, -- what to do, shown under the title
 	goal: number, -- 1 for "do it once"
 	waitHint: string?, -- shown instead of the hint while the story is calm
+	returnHint: string?, -- shown while the robot is down and the player has not beaten it
 }
 
 local Quests = {}
@@ -77,6 +78,7 @@ Quests.steps = {
 		id = "derrotar_drones",
 		title = "Derrote 3 drones",
 		hint = "A Bia, na Oficina, tem uma marreta para você.",
+		returnHint = "Outro jogador já derrotou o robô. Ele volta pelo céu daqui a pouco!",
 		goal = Quests.DRONES,
 	},
 	{
@@ -89,6 +91,7 @@ Quests.steps = {
 		id = "derrotar_colossal",
 		title = "Derrote o Escavador Colossal",
 		hint = "Afaste os drones e quebre os 3 núcleos brilhantes!",
+		returnHint = "Outro jogador já derrotou o robô. Ele volta pelo céu daqui a pouco!",
 		goal = 1,
 	},
 	{

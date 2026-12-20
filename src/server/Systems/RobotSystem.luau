@@ -83,6 +83,10 @@ local LEAP_ARC = 10
 local FX_RANGE = 350 -- clients this far away do not get the effects
 local MINERAL_CHANCE = 0.3 -- chance that a fallen robot drops a local mineral
 local DEV_MAX = 12
+-- More players near a camp: tougher robots (health when they spawn).
+local HEALTH_PER_PLAYER = 0.25 -- each extra player: +25%
+local CHIEF_HEALTH_PER_PLAYER = 0.5 -- the chief: +50%
+local MAX_PLAYER_SCALE = 3
 local PROVOKED_TIME = 6 -- seconds a robot hit from afar keeps after the attacker -- robots /robo can make at once
 
 -- [attack] = { closest, farthest, preferred distance } to the target
@@ -340,11 +344,21 @@ local function spawnRobot(camp: Camp, slot: Slot): Robot?
 	local start = ground + up * (size / 2 + math.max(kind.height, 1))
 	local built = Looks.build(kind, VectorMath.lookAlong(start, facing, up), chief)
 	local model = built.model
-	local health = math.floor(level.health * (if chief then Catalog.CHIEF_HEALTH else 1))
+	local players = 0
+	for _, player in Players:GetPlayers() do
+		local root = characterOf(player)
+		if root and (root.Position - camp.home).Magnitude <= SLEEP_RANGE then
+			players += 1
+		end
+	end
+	local perPlayer = if chief then CHIEF_HEALTH_PER_PLAYER else HEALTH_PER_PLAYER
+	local crowd = math.min(1 + perPlayer * math.max(players - 1, 0), MAX_PLAYER_SCALE)
+	local health = math.floor(level.health * (if chief then Catalog.CHIEF_HEALTH else 1) * crowd)
 	model:SetAttribute("EnemyId", "robo")
 	model:SetAttribute("RobotKind", kind.id)
 	model:SetAttribute("RobotName", if chief then `Chefe {camp.name}` else camp.name)
 	model:SetAttribute("RobotLevel", level.level)
+	model:SetAttribute("Chief", chief)
 	model:SetAttribute("BodyId", camp.bodyId)
 	model:SetAttribute("Health", health)
 	model:SetAttribute("MaxHealth", health)

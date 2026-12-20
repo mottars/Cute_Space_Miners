@@ -191,6 +191,16 @@ Cada sistema expõe estas funções e sinais. Quem usa chama com
   de um `Enemy` e devolve `"hit"`, `"killed"`, `"blocked"` ou `"ignored"`.
 - `StorySystem.stageIndex(stage?)`, `getSite()` (posição e "para cima" do
   pouso) e `setStage(stage)` (usado pelo `/historia`).
+- `StorySystem.defeated: Signal<{Player}>` — a cada derrota do Escavador,
+  quem ajudou (quebrou um núcleo ou estava a até 120 studs do pouso).
+  `StorySystem.returnAt()` — hora do servidor em que o robô derrotado pode
+  voltar (0 = não está derrotado).
+- **Multiplayer:** a história do mundo é uma só, mas o crédito é de cada
+  jogador. 3 minutos depois de uma derrota, se algum jogador ainda está nas
+  missões `derrotar_drones`, `levar_sucata` ou `derrotar_colossal`, o céu abre
+  de novo e outro Escavador chega. Os núcleos ganham +50% de vida por jogador
+  a mais perto do pouso (até 3×), e os robôs dos planetas +25% (chefe +50%)
+  por jogador a mais perto do acampamento quando nascem.
 - `EnemySystem.died: Signal<Model, string, {Player}>`, `damaged`,
   `damage`, `stun`, `knockback`, `spawnDrone`, `guard`/`stopGuard`,
   `clearDrones`, `dronesNear`, `droneCount`, `findEnemy`.
@@ -199,14 +209,26 @@ Cada sistema expõe estas funções e sinais. Quem usa chama com
   `stepCompleted: Signal<Player, string>`.
 
 Atributos que a História publica: em `Workspace.Story` (`Stage`,
-`StageSince`, `SitePosition`, `SiteUp`, `Pollution`, `PollutionRadius` e o
+`StageSince`, `SitePosition`, `SiteUp`, `Pollution`, `ReturnAt`, `PollutionRadius` e o
 buraco de minhoca: `WormholeState`, `WormholeCFrame`, `WormholeRadius`,
 `WormholeSince`); no robô (`LandedAt`, `DefeatedAt`, `DrillSpinning`,
 `Powered`); no jogador, a missão atual (`QuestIndex`, `QuestTitle`,
 `QuestHint`, `QuestCurrent`, `QuestGoal` e outros); nos inimigos
 (`EnemyId` = `drone`, `nucleo` ou `robo`, `Health`, `MaxHealth`, `State`; os
 núcleos também `Shielded` e `Broken`; os robôs dos planetas também
-`RobotKind`, `RobotName`, `RobotLevel` e `BodyId`).
+`RobotKind`, `RobotName`, `RobotLevel`, `Chief` e `BodyId`).
+
+**Pontos** (`Systems/ScoreSystem`)
+
+- Cada jogador tem `leaderstats` (`Pontos`, `Ciências`, `Lugares`), que a
+  lista de jogadores do Roblox mostra, e o atributo `Score`.
+- Cada coisa vale uma vez por jogador: ciência (10 + 10 × nível), primeira
+  vez que faz um item (5 + 5 × nível), missão (25), corpo novo visitado
+  (25 × `chapter`), bioma novo da Terra (10), primeiro drone (10), primeiro
+  robô (15) e chefe (40) de cada corpo, Escavador Colossal (100; 25 por
+  ajudar de novo).
+- `ScoreSystem.award(player, chave, pontos, motivo)` (uma vez por chave),
+  `add(player, pontos, motivo)`, `get(player)`, `changed: Signal<Player, number>`.
 
 **Robôs dos planetas** (`Systems/RobotSystem`, `src/server/Robots/`)
 
@@ -289,6 +311,8 @@ mundo fica pronto): uma letra por célula de 5° (`a` = `Heightmap.BIOMES[1]`),
 atributos `Width`, `Height`, `Biomes` e `Places` (JSON). O cliente abre o mapa
 com M, D-pad para baixo ou o botão Mapa.
 
+Pontos: `/pontos` mostra os seus pontos e o placar do servidor.
+
 Robôs: `/robos` lista os robôs e o nível de cada corpo; `/robo [tipo] [nível]`
 cria um robô de teste na sua frente (sem tipo, o do corpo onde você está).
 
@@ -306,6 +330,7 @@ lista os lugares.
 | Sistema Solar | `src/server/World/Bodies/`, `src/server/Systems/TravelDevSystem.luau` (comando `/ir`), `src/client/Controllers/SkyController.luau`, `src/client/Sky/` |
 | Jogabilidade | `InventorySystem`, `KnowledgeSystem`, `MiningSystem`, `PickupSystem`, `CraftingSystem`, `ItemUseSystem`, `src/server/Gameplay/`, `src/client/Gameplay/`, os controllers de HUD, mochila, diário e construção |
 | História e combate | `StorySystem`, `EnemySystem`, `CombatSystem`, `NpcSystem`, `QuestSystem`, `src/server/Story/`, `src/client/Story/`, os controllers de diálogo, missões e combate |
+| Pontos | `ScoreSystem` |
 | Robôs dos planetas | `RobotSystem`, `src/server/Robots/`, `src/client/Controllers/RobotController.luau` |
 
 Os dados em `src/shared/Data` podem ser ajustados por qualquer área, sempre
@@ -313,6 +338,7 @@ rodando `python3 tools/validate_data.py` depois.
 
 ## Ainda não existe
 
-- Salvar o progresso (DataStore). Por enquanto, sair do jogo zera tudo.
+- Salvar o progresso (DataStore). Por enquanto, sair do jogo zera tudo,
+  inclusive os pontos.
 - Órbitas e voo de foguete (etapa do foguete).
 - Fases de ritmo.

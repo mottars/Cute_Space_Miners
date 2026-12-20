@@ -9,6 +9,10 @@
 --   "derrotado"  all cores are broken: it powers down and stays as a
 --                landmark, scrap and Astralita are left behind and the
 --                pollution fades out.
+-- Every player has their own quest chain (QuestSystem), so the robot comes
+-- back: COLOSSAL_RETURN seconds after a defeat, if a player on the server
+-- still has to fight it (their QuestStep is one of RETURN_STEPS), the sky
+-- opens again. Its cores get tougher with more players around the site.
 -- The intro starts INTRO_DELAY seconds after the first character spawns, so
 -- players see the peaceful village first.
 --
@@ -26,7 +30,9 @@
 --
 -- API: StorySystem.getStage(), StorySystem.stageChanged (Signal<string>),
 --      StorySystem.stageIndex(stage?), StorySystem.getSite(),
---      StorySystem.setStage(stage)
+--      StorySystem.setStage(stage),
+--      StorySystem.defeated (Signal<{Player}>: who helped, on each defeat),
+--      StorySystem.returnAt() (server time the robot may come back, 0 = no)
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -83,6 +89,12 @@ local DEFEAT_SCRAP_MAX = 6
 local VEIN_CRYSTALS = 4
 local VEIN_STEP = 3 -- studs deeper for each crystal of the vein
 local BURIED_DEPTH = 6 -- studs under the ground for the drill's Astralita
+local COLOSSAL_RETURN = 180 -- seconds after a defeat before the robot can come back
+-- Quest steps that need the robot up (see Story/Quests).
+local RETURN_STEPS = { "derrotar_drones", "levar_sucata", "derrotar_colossal" }
+local HELP_RADIUS = 120 -- players this close to the site at the defeat get the credit
+local CORE_HEALTH_PER_PLAYER = 0.5 -- each extra player near the site: +50% core health
+local CORE_HEALTH_MAX_SCALE = 3
 
 local STAGES: { [string]: number } = {
 	calma = 1,
@@ -94,6 +106,8 @@ local STAGES: { [string]: number } = {
 local StorySystem = {}
 
 StorySystem.stageChanged = Signal.new() :: Signal.Signal<string>
+-- Fires with every player who helped (broke a core or was near) on each defeat.
+StorySystem.defeated = Signal.new() :: Signal.Signal<{ Player }>
 
 local stage = "calma"
 local folder: Folder? = nil
@@ -111,6 +125,9 @@ local pollution = 0
 local pollutionGoal = 0
 local nextTreeAt = 0
 local nextAnimalAt = 0
+local defeatedAt = 0 -- os.clock() of the last defeat (0 = none)
+local coreHelpers: { [Player]: boolean } = {} -- who damaged a core of this robot
+local coreScale = 1 -- current core health multiplier (only grows per robot)
 
 local setStage: (newStage: string) -> ()
 
@@ -235,6 +252,8 @@ local function destroyRobot()
 end
 
 local function buildRobot(): Colossal.Colossal
+	table.clear(coreHelpers)
+	coreScale = 1
 	local built = Colossal.build(landingCFrame(), function(point: Vector3): Vector3?
 		return Ground.below(point, 4, 40)
 	end)
@@ -387,6 +406,22 @@ local function defeat()
 	Colossal.powerDown(built)
 	EnemySystem.effect("core", built.body:GetPivot().Position)
 	spawnWreck()
+	defeatedAt = os.clock()
+	setAttribute("ReturnAt", serverTime() + COLOSSAL_RETURN)
+	local helpers: { Player } = {}
+	local site = getSite()
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		local near = root ~= nil
+			and root:IsA("BasePart")
+			and (root.Position - site).Magnitude <= HELP_RADIUS
+		if coreHelpers[player] or near then
+			table.insert(helpers, player)
+		end
+	end
+	table.clear(coreHelpers)
+	StorySystem.defeated:Fire(helpers)
 	NotifySystem.sendAll("Vocês derrotaram o Escavador Colossal!", "good")
 	NotifySystem.sendAll(
 		"O robô estava cavando atrás de algo que brilha... Cave ao lado da broca! ⛏️",
@@ -441,6 +476,9 @@ setStage = function(newStage: string)
 	sequence += 1
 	local id = sequence
 	stage = newStage
+	if newStage ~= "derrotado" then
+		setAttribute("ReturnAt", 0)
+	end
 	setAttribute("Stage", newStage)
 	setAttribute("StageSince", serverTime())
 	if newStage == "calma" then
@@ -459,6 +497,75 @@ end
 ----------------------------------------------------------------------------
 -- While drilling: shields, nature and pollution
 ----------------------------------------------------------------------------
+
+local function playersNearSite(radius: number): number
+	local site = getSite()
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if root and root:IsA("BasePart") and (root.Position - site).Magnitude <= radius then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- More players near the fight: tougher cores. Only grows, keeping the
+-- damage already done in proportion.
+local function updateCoreHealth()
+	local built = robot
+	if stage ~= "perfurando" or not built then
+		return
+	end
+	local players = playersNearSite(HELP_RADIUS)
+	local scale =
+		math.min(1 + CORE_HEALTH_PER_PLAYER * math.max(players - 1, 0), CORE_HEALTH_MAX_SCALE)
+	if scale <= coreScale then
+		return
+	end
+	local factor = scale / coreScale
+	coreScale = scale
+	for _, core in built.cores do
+		local health = core:GetAttribute("Health")
+		local maxHealth = core:GetAttribute("MaxHealth")
+		if
+			core:GetAttribute("Broken") ~= true
+			and typeof(health) == "number"
+			and typeof(maxHealth) == "number"
+		then
+			core:SetAttribute("MaxHealth", math.floor(maxHealth * factor))
+			core:SetAttribute("Health", math.floor(health * factor))
+		end
+	end
+	notifyNearby("Mais gente chegou: os núcleos ficaram mais fortes!", "warning")
+end
+
+local function someoneNeedsRobot(): boolean
+	for _, player in Players:GetPlayers() do
+		local step = player:GetAttribute("QuestStep")
+		if typeof(step) == "string" and table.find(RETURN_STEPS, step) then
+			return true
+		end
+	end
+	return false
+end
+
+-- After a defeat the robot stays down for a while; then, if someone still
+-- needs to fight it, the sky opens again.
+local function checkReturn()
+	if stage ~= "derrotado" or defeatedAt == 0 then
+		return
+	end
+	if os.clock() - defeatedAt < COLOSSAL_RETURN or not someoneNeedsRobot() then
+		return
+	end
+	NotifySystem.sendAll(
+		"O céu está se abrindo de novo! Outro Escavador está chegando!",
+		"warning"
+	)
+	setStage("chegada")
+end
 
 local function updateShields()
 	local built = robot
@@ -555,6 +662,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player: Player)
 	drillHitAt[player] = nil
+	coreHelpers[player] = nil
 end)
 
 local function updateNature()
@@ -587,10 +695,13 @@ local function updatePollution(dt: number)
 	setAttribute("Pollution", math.floor(pollution * 100 + 0.5) / 100)
 end
 
-local function onEnemyDied(model: Model, enemyId: string, _attackers: { Player })
+local function onEnemyDied(model: Model, enemyId: string, attackers: { Player })
 	local built = robot
 	if enemyId ~= "nucleo" or not built or not table.find(built.cores, model) then
 		return
+	end
+	for _, player in attackers do
+		coreHelpers[player] = true
 	end
 	Colossal.breakCore(model)
 	local ball = model.PrimaryPart
@@ -633,6 +744,12 @@ function StorySystem.getSite(): (Vector3?, Vector3)
 	return sitePosition, siteUp
 end
 
+-- Server time when a defeated robot may come back (0 when it is not down).
+function StorySystem.returnAt(): number
+	local value = storyFolder():GetAttribute("ReturnAt")
+	return if typeof(value) == "number" then value else 0
+end
+
 -- Jumps to a stage (test commands). Stops the automatic intro.
 function StorySystem.setStage(newStage: string)
 	autoIntro = false
@@ -657,6 +774,7 @@ function StorySystem.init()
 	story:SetAttribute("Pollution", 0)
 	story:SetAttribute("PollutionRadius", POLLUTION_RADIUS)
 	story:SetAttribute("WormholeState", "closed")
+	story:SetAttribute("ReturnAt", 0)
 
 	DevSystem.register(
 		"historia",
@@ -698,6 +816,8 @@ function StorySystem.start()
 			updatePollution(slowTimer)
 			slowTimer = 0
 			updateNature()
+			updateCoreHealth()
+			checkReturn()
 		end
 	end)
 
