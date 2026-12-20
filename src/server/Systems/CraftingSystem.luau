@@ -39,6 +39,7 @@ local DISTANCE_SLACK = 4 -- extra studs the server allows for lag
 local PROMPT_DISTANCE = 10
 local PLACE_DISTANCE = 7 -- studs in front of the player
 local PLACE_PROBE_UP = 15 -- the ground ray starts this high above the spot
+local PLACE_PROBE_LOW = 3 -- ...or first this high, under the house's ceiling
 local PLACE_PROBE_LENGTH = 45
 
 local CraftingSystem = {}
@@ -94,8 +95,28 @@ local function placementFor(root: BasePart): CFrame
 	end
 	placeParams.FilterDescendantsInstances = ignore
 
-	local hit =
-		Workspace:Raycast(spot + spotUp * PLACE_PROBE_UP, -spotUp * PLACE_PROBE_LENGTH, placeParams)
+	-- Not through a wall: stop a little before it.
+	local wall = Workspace:Raycast(root.Position, forward * PLACE_DISTANCE, placeParams)
+	if wall then
+		spot = root.Position + forward * math.max(wall.Distance - 2.5, 0)
+		spotUp = Gravity.upAt(spot, up)
+	end
+
+	-- First from just above the player's head, so inside the house the ray
+	-- finds the floor and not the roof; on a steep hill (spot inside the
+	-- slope) try again from high up.
+	local hit = Workspace:Raycast(
+		spot + spotUp * PLACE_PROBE_LOW,
+		-spotUp * (PLACE_PROBE_LENGTH - PLACE_PROBE_UP + PLACE_PROBE_LOW),
+		placeParams
+	)
+	if not hit then
+		hit = Workspace:Raycast(
+			spot + spotUp * PLACE_PROBE_UP,
+			-spotUp * PLACE_PROBE_LENGTH,
+			placeParams
+		)
+	end
 	-- No ground below (a cliff, or space): put it at the player's feet.
 	local ground = if hit then hit.Position else root.Position - up * 3
 
