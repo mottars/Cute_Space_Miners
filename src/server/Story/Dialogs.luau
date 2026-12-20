@@ -133,10 +133,7 @@ local function unlockOnce(context: Context, room: string): boolean
 end
 
 local function bibliotecario(context: Context): Node
-	if
-		(context.stage == "derrotado" or context.reached("estudar"))
-		and unlockOnce(context, "arquivo")
-	then
+	if context.reached("estudar") and unlockOnce(context, "arquivo") then
 		return say({
 			"Vocês salvaram a vila! Os livros pararam de tremer.",
 			"Tome: a chave do Arquivo, lá no fundo da Biblioteca. 🗝️",

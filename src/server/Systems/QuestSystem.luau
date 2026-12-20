@@ -7,6 +7,11 @@
 -- the inventory, sciences known, being near the robot, drones defeated,
 -- animals healed and the story stage.
 --
+-- The Escavador Colossal counts per player: only who helped defeat it (broke
+-- a core or was near; StorySystem.defeated) gets the credit. A player who
+-- gets there later waits for it to come back (StorySystem brings it back
+-- while someone is on one of those steps).
+--
 -- The client's tracker reads the player's attributes:
 --   QuestIndex, QuestTotal, QuestStep, QuestTitle, QuestHint,
 --   QuestCurrent, QuestGoal, QuestDoneAt (server time), QuestDoneTitle
@@ -46,6 +51,7 @@ type State = {
 	drones: number,
 	given: { [string]: boolean },
 	taught: { [string]: boolean }, -- sciences taught by NPCs without a KnowledgeSystem
+	beatColossal: boolean, -- helped defeat the Escavador Colossal
 }
 
 local QuestSystem = {}
@@ -73,9 +79,14 @@ local function knownCount(player: Player, state: State, list: { string }): numbe
 	return count
 end
 
-local function hintFor(step: Quests.Step): string
-	if step.waitHint and StorySystem.stageIndex() < 2 then
+local function hintFor(step: Quests.Step, state: State?): string
+	local stage = StorySystem.stageIndex()
+	if step.waitHint and stage < 2 then
 		return step.waitHint
+	end
+	-- The robot is down (someone else beat it): it comes back for you.
+	if step.returnHint and stage >= 4 and not (state and state.beatColossal) then
+		return step.returnHint
 	end
 	return step.hint
 end
@@ -89,7 +100,7 @@ local function publish(player: Player, state: State)
 	player:SetAttribute("QuestTotal", #Quests.steps)
 	player:SetAttribute("QuestStep", step.id)
 	player:SetAttribute("QuestTitle", step.title)
-	player:SetAttribute("QuestHint", hintFor(step))
+	player:SetAttribute("QuestHint", hintFor(step, state))
 	player:SetAttribute("QuestCurrent", math.min(state.progress, step.goal))
 	player:SetAttribute("QuestGoal", step.goal)
 end
@@ -138,7 +149,7 @@ local function check(player: Player)
 			done = (root.Position - site).Magnitude <= Quests.VALLEY_DISTANCE
 		end
 		-- The hint changes when the sky opens.
-		if player:GetAttribute("QuestHint") ~= hintFor(step) then
+		if player:GetAttribute("QuestHint") ~= hintFor(step, state) then
 			publish(player, state)
 		end
 	elseif id == "juntar_materiais" then
@@ -160,10 +171,9 @@ local function check(player: Player)
 		done = state.heals >= Quests.HEALS or knows(player, state, "biologia")
 	elseif id == "derrotar_drones" then
 		setProgress(player, state, state.drones)
-		-- After the defeat there are no more drones to fight.
-		done = state.drones >= Quests.DRONES or stage >= 4
+		done = state.drones >= Quests.DRONES or state.beatColossal
 	elseif id == "derrotar_colossal" then
-		done = stage >= 4
+		done = state.beatColossal
 	elseif id == "estudar" then
 		local count = knownCount(player, state, Quests.STUDY)
 		setProgress(player, state, count)
@@ -172,6 +182,8 @@ local function check(player: Player)
 
 	if done then
 		advance(player, state)
+	elseif step.returnHint and player:GetAttribute("QuestHint") ~= hintFor(step, state) then
+		publish(player, state)
 	end
 end
 
@@ -206,6 +218,7 @@ function QuestSystem.setStep(player: Player, index: number)
 	state.progress = 0
 	state.heals = 0
 	state.drones = 0
+	state.beatColossal = state.index > (Quests.indexOf.derrotar_colossal or math.huge)
 	publish(player, state)
 end
 
@@ -225,7 +238,7 @@ function QuestSystem.context(player: Player): Types.DialogContext
 		step = if step then step.id else "",
 		progress = if state then state.progress else 0,
 		goal = if step then step.goal else 1,
-		hint = if step then hintFor(step) else "",
+		hint = if step then hintFor(step, state) else "",
 		canTeachAll = Optional.get("KnowledgeSystem") == nil,
 		count = function(itemId: string): number
 			return Optional.count(player, itemId)
@@ -268,7 +281,7 @@ function QuestSystem.context(player: Player): Types.DialogContext
 			if not now then
 				return "Explorar", ""
 			end
-			return now.title, hintFor(now)
+			return now.title, hintFor(now, current)
 		end,
 	}
 end
@@ -320,6 +333,7 @@ local function onPlayerAdded(player: Player)
 		drones = 0,
 		given = {},
 		taught = {},
+		beatColossal = false,
 	}
 	states[player] = state
 	publish(player, state)
@@ -356,6 +370,15 @@ function QuestSystem.start()
 	end
 
 	EnemySystem.died:Connect(onDroneDied)
+	StorySystem.defeated:Connect(function(helpers: { Player })
+		for _, player in helpers do
+			local state = states[player]
+			if state then
+				state.beatColossal = true
+				check(player)
+			end
+		end
+	end)
 	Nature.healed:Connect(onAnimalHealed)
 	StorySystem.stageChanged:Connect(function()
 		for player in states do
