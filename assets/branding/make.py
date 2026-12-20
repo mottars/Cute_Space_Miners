@@ -11,8 +11,9 @@ def sparkle(cx,cy,r):
     s=r*0.22
     return f"M{cx},{cy-r} Q{cx+s},{cy-s} {cx+r},{cy} Q{cx+s},{cy+s} {cx},{cy+r} Q{cx-s},{cy+s} {cx-r},{cy} Q{cx-s},{cy-s} {cx},{cy-r}Z"
 
-def logo(bg, icon=False):
-    W,H=1600,1000
+def logo(bg, icon=False, square=False):
+    dy = 285 if square else 0
+    W,H=1600,(1600 if square else 1000)
     o=[]
     vb = '460 30 680 680' if icon else f'0 0 {W} {H}'
     sz = 'width="1024" height="1024"' if icon else f'width="{W}" height="{H}"'
@@ -40,7 +41,7 @@ def logo(bg, icon=False):
         for _ in range(140):
             x,y=random.uniform(0,W),random.uniform(0,H); r=random.choice([1.2,1.6,2.2,3])
             o.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r}" fill="#fff" opacity="{random.uniform(.4,1):.2f}"/>')
-    o.append('<g transform="translate(0 85)">')
+    o.append(f'<g transform="translate(0 {85+dy})">')
     # glow behind planet
     o.append('<circle cx="800" cy="345" r="210" fill="#7fd8ff" opacity=".35" filter="url(#glow)"/>')
     # ring back half
@@ -106,7 +107,7 @@ def logo(bg, icon=False):
     if icon:
         o.append('</svg>'); return '\n'.join(o)
     # text
-    o.append('<g filter="url(#drop)">')
+    o.append(f'<g filter="url(#drop)" transform="translate(0 {dy+20 if square else 0})">')
     o.append('<text class="t" x="800" y="670" font-size="130" fill="#fff" stroke="#ffffff" stroke-width="52" letter-spacing="8">CUTE</text>')
     o.append('<text class="t" x="800" y="880" font-size="210" fill="#fff" stroke="#ffffff" stroke-width="60" letter-spacing="4">SPACE MINERS</text>')
     o.append('<text class="t" x="800" y="670" font-size="130" fill="url(#pink)" stroke="#1a1450" stroke-width="30" letter-spacing="8">CUTE</text>')
@@ -119,4 +120,6 @@ def logo(bg, icon=False):
     return "\n".join(o)
 open('/tmp/logo/logo.svg','w').write(logo(False))
 open('/tmp/logo/logo-bg.svg','w').write(logo(True))
+open('/tmp/logo/logo-square.svg','w').write(logo(False,square=True))
+open('/tmp/logo/logo-square-bg.svg','w').write(logo(True,square=True))
 open('/tmp/logo/icon.svg','w').write(logo(True,True))
