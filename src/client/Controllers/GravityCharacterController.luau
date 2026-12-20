@@ -329,7 +329,8 @@ local function setupCharacter(character: Model)
 		end
 
 		if not swimming and jumpBufferTimer > 0 and (grounded or coyoteTimer > 0) then
-			upSpeed = Movement.JumpSpeed
+			local relativeGravity = math.clamp(gravityStrength / Config.Gravity.OneG, 0.05, 4)
+			upSpeed = Movement.JumpSpeed * relativeGravity ^ Movement.JumpGravityExponent
 			grounded = false
 			jumped = true
 			jumpBufferTimer = 0

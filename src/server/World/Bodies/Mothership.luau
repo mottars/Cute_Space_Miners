@@ -217,7 +217,9 @@ function Mothership.build(body: Build.Body)
 		true
 	)
 	dome.Name = "Dome"
-	dome.Transparency = 0.45
+	-- Mostly see-through, but clearly there: you can walk on it, and at
+	-- 0.45 it looked like sky (you seemed to float over the ship).
+	dome.Transparency = 0.25
 	local base = math.sqrt(radius * radius - 70 * 70)
 	disc(
 		body.decorations,
