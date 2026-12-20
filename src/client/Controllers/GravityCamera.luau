@@ -29,6 +29,8 @@ local RENDER_STEP_NAME = "CuteSpaceMinersCamera"
 local STICK_DEADZONE = 0.15
 local COLLISION_PADDING = 0.6
 local RIDE_DISTANCE = 34 -- camera distance while riding a rocket
+local MAX_VERTICAL_LAG = 4 -- studs the focus may trail up or down
+local SNAP_DISTANCE = 60 -- farther than this in one frame: jump there
 
 local GravityCamera = {}
 
@@ -207,9 +209,27 @@ local function update(dt: number)
 	local seat = RocketRide.seatOf(root.Parent)
 	local rocket = seat and seat.Parent
 	local target = (if seat then seat.Position else root.Position) + up * Settings.FocusHeight
-	local current: Vector3 = if focus and not seat
-		then focus:Lerp(target, VectorMath.smoothAlpha(Settings.FocusFollow, dt))
-		else target
+	-- Follow along the ground quickly, but up and down more gently, so small
+	-- bumps and steps under the feet do not shake the picture.
+	local current: Vector3 = target
+	local previousFocus = focus
+	if previousFocus and not seat then
+		local delta = target - previousFocus
+		local vertical = up * delta:Dot(up)
+		local along = delta - vertical
+		current = previousFocus
+			+ along * VectorMath.smoothAlpha(Settings.FocusFollow, dt)
+			+ vertical * VectorMath.smoothAlpha(Settings.FocusFollowVertical, dt)
+		-- Never trail far behind (long falls, teleports).
+		local behind = target - current
+		local behindUp = behind:Dot(up)
+		if math.abs(behindUp) > MAX_VERTICAL_LAG then
+			current += up * (behindUp - math.sign(behindUp) * MAX_VERTICAL_LAG)
+		end
+		if delta.Magnitude > SNAP_DISTANCE then
+			current = target
+		end
+	end
 	focus = current
 
 	-- Pull the camera in if something (like the planet) is in the way.

@@ -181,6 +181,14 @@ local function setupCharacter(character: Model)
 	local dashCooldown = 0
 	local dashDirection = facing
 	local airDashesLeft = Movement.AirDashes
+	-- Smoothing state: a filtered distance to the ground (so small bumps in
+	-- the terrain do not shake the body), whether we stood on the ground last
+	-- step, how long we have been in the air, and the walk/run pose.
+	local groundDistance: number? = nil
+	local wasGrounded = false
+	local airTime = 0
+	local jumped = false
+	local running = false
 
 	CharacterState.character = character
 	CharacterState.root = root
@@ -259,15 +267,27 @@ local function setupCharacter(character: Model)
 		local speedMultiplier = CharacterState.speedMultiplier()
 
 		-- Ground check: a ray from the body toward the planet.
+		-- Standing on the ground already, look a little farther down so
+		-- walking downhill or over a bump does not count as a fall.
 		local hit: RaycastResult? = nil
 		if jumpGraceTimer <= 0 then
-			hit = Workspace:Raycast(
-				position,
-				-up * (standHeight + Movement.GroundProbeExtra),
-				rayParams
-			)
+			local probe = standHeight
+				+ Movement.GroundProbeExtra
+				+ (if wasGrounded then Movement.GroundSnap else 0)
+			hit = Workspace:Raycast(position, -up * probe, rayParams)
 		end
 		local grounded = hit ~= nil and not swimming
+		if hit and not swimming then
+			local previous = groundDistance
+			if previous and wasGrounded then
+				local alpha = VectorMath.smoothAlpha(Movement.GroundSmoothing, dt)
+				groundDistance = previous + (hit.Distance - previous) * alpha
+			else
+				groundDistance = hit.Distance
+			end
+		else
+			groundDistance = nil
+		end
 
 		if swimming then
 			-- Water holds you up: no gravity, swim up with the jump button,
@@ -294,8 +314,14 @@ local function setupCharacter(character: Model)
 			airDashesLeft = Movement.AirDashes
 			coyoteTimer = 0
 		elseif hit then
-			-- Hover at hip height like a normal Humanoid would.
-			upSpeed = (standHeight - hit.Distance) * Movement.HoverStiffness
+			-- Hover at hip height like a normal Humanoid would, following
+			-- the filtered ground distance so terrain bumps stay smooth.
+			local distanceNow = groundDistance or hit.Distance
+			upSpeed = math.clamp(
+				(standHeight - distanceNow) * Movement.HoverStiffness,
+				-Movement.MaxHoverSpeed,
+				Movement.MaxHoverSpeed
+			)
 			coyoteTimer = Movement.CoyoteTime
 			airDashesLeft = Movement.AirDashes
 		else
@@ -305,6 +331,7 @@ local function setupCharacter(character: Model)
 		if not swimming and jumpBufferTimer > 0 and (grounded or coyoteTimer > 0) then
 			upSpeed = Movement.JumpSpeed
 			grounded = false
+			jumped = true
 			jumpBufferTimer = 0
 			coyoteTimer = 0
 			jumpGraceTimer = Movement.JumpGrace
@@ -361,13 +388,29 @@ local function setupCharacter(character: Model)
 			align.CFrame *= CFrame.Angles(-SWIM_TILT, 0, 0)
 		end
 
+		wasGrounded = grounded
+		if grounded or swimming then
+			airTime = 0
+			jumped = false
+		else
+			airTime += dt
+		end
+
+		-- Poses change with some margin, so a speed or a ground contact that
+		-- flickers for a frame does not restart the animation (that looks
+		-- like trembling).
 		local groundSpeed = groundVelocity.Magnitude
+		if running then
+			running = groundSpeed > Movement.WalkSpeed * 0.5
+		else
+			running = groundSpeed > Movement.WalkSpeed * 0.65
+		end
 		if swimming then
 			animator:update(if groundSpeed > 2 then "Swim" else "SwimIdle", groundSpeed)
-		elseif grounded then
+		elseif grounded or (not jumped and airTime < Movement.FallPoseDelay) then
 			if groundSpeed < 1 then
 				animator:update("Idle", 0)
-			elseif groundSpeed < Movement.WalkSpeed * 0.6 then
+			elseif not running then
 				animator:update("Walk", groundSpeed)
 			else
 				animator:update("Run", groundSpeed)

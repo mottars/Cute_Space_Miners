@@ -874,6 +874,14 @@ function Buildings.universidade(
 	local backZ = depth / 2 - WALL
 	local wallTop = FLOOR_TOP + height + 1 + FASCIA
 
+	-- The name goes up high, in front of the columns, so they do not hide
+	-- letters (it used to sit behind them, over the door).
+	local sign = model:FindFirstChild("Sign")
+	if sign and sign:IsA("BasePart") then
+		sign.Size = Vector3.new(18, 2.8, 0.3)
+		sign.CFrame = floor * CFrame.new(0, wallTop - 2.7, frontZ - 3)
+	end
+
 	-- Columns and steps in front.
 	for _, x in { -11, -4.6, 4.6, 11 } do
 		Parts.quiet(
@@ -1282,6 +1290,13 @@ function Buildings.casa(
 	Parts.soft(
 		Parts.ball(model, "Vase", 1.1, tableSpot * CFrame.new(0, 3.5, 0), rgb(255, 150, 190))
 	)
+
+	-- A name floating over the roof, so the house is easy to find from
+	-- the plaza and from farther away.
+	local sign = model:FindFirstChild("Sign")
+	if sign and sign:IsA("BasePart") then
+		Parts.billboard(sign, "🏠 Sua Casa", 11, 12, 320)
+	end
 
 	local marker = Parts.marker(model, "HomeArea", floor * CFrame.new(0, 0.2, 0))
 	marker:SetAttribute("Radius", math.min(width, depth) / 2 + 2)

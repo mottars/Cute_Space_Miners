@@ -20,6 +20,10 @@ return table.freeze({
 		MaxFallSpeed = 150,
 		HoverStiffness = 18, -- how firmly the character sticks to the ground
 		GroundProbeExtra = 1.5, -- extra ray length below the feet to detect ground
+		GroundSnap = 1.5, -- while on the ground, look this much farther down (slopes, bumps)
+		GroundSmoothing = 22, -- how fast the hover follows bumps (lower = smoother)
+		MaxHoverSpeed = 30, -- studs/s the hover may push the body up or down
+		FallPoseDelay = 0.15, -- seconds in the air before the falling pose plays
 		TurnResponsiveness = 25, -- how fast the body turns to face movement
 		CoyoteTime = 0.12, -- you can still jump this long after leaving a ledge
 		JumpBuffer = 0.12, -- a jump pressed this long before landing still counts
@@ -52,5 +56,6 @@ return table.freeze({
 		KeySpeed = 2.5, -- radians/s with the arrow keys
 		UpFollow = 6, -- how fast the camera's "up" follows the planet surface
 		FocusFollow = 18, -- how fast the camera catches up with the character
+		FocusFollowVertical = 8, -- same, up and down (softens bumps and steps)
 	}),
 })
