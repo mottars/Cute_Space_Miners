@@ -17,6 +17,10 @@ return table.freeze({
 		GroundAcceleration = 14, -- how fast we reach WalkSpeed (higher = snappier)
 		AirAcceleration = 4, -- steering while in the air
 		JumpSpeed = 42, -- initial upward speed of a jump
+		-- Jump speed follows gravity a little (speed x (g / 1 g)^this), so on
+		-- light moons a jump is higher but not a long float, and on heavy
+		-- worlds you can still jump. 0 = same speed everywhere (pure physics).
+		JumpGravityExponent = 0.35,
 		MaxFallSpeed = 150,
 		HoverStiffness = 18, -- how firmly the character sticks to the ground
 		GroundProbeExtra = 1.5, -- extra ray length below the feet to detect ground
