@@ -1,6 +1,6 @@
 --!strict
 -- Builds the whole solar system when the server starts, then lets players
--- spawn.
+-- spawn (and respawn: CharacterAutoLoads stays off, see trySpawn).
 --
 -- This module is the conductor: it places one invisible gravity part per
 -- celestial body (from Data/bodies.json and SolarLayout) and asks the
@@ -106,14 +106,82 @@ local function createBody(
 	}
 end
 
-local function letPlayersSpawn()
-	-- Characters wait (CharacterAutoLoads is off in default.project.json)
-	-- until the world exists, so nobody spawns into empty space.
-	Players.CharacterAutoLoads = true
-	for _, player in Players:GetPlayers() do
-		if not player.Character then
-			task.spawn(player.LoadCharacter, player)
+----------------------------------------------------------------------------
+-- Spawning
+----------------------------------------------------------------------------
+
+-- Characters wait (CharacterAutoLoads is off in default.project.json) until
+-- the world exists, so nobody spawns into empty space, and until the
+-- player's saved progress is in place (SaveSystem sets ProgressLoaded), so
+-- nothing done before it arrives is lost. With autoload off, respawning
+-- after a death is done here too.
+local SAVE_GRACE = 20 -- seconds without SaveSystem starting before we give up on it
+
+local serverStartedAt = os.clock()
+
+local function waitsForSave(): boolean
+	if Workspace:GetAttribute("SaveSystemActive") == true then
+		return true
+	end
+	-- SaveSystem missing or broken: do not keep everyone in the void.
+	return script.Parent:FindFirstChild("SaveSystem") ~= nil
+		and os.clock() - serverStartedAt < SAVE_GRACE
+end
+
+local function trySpawn(player: Player)
+	if
+		isReady
+		and player.Parent
+		and not player.Character
+		and (player:GetAttribute("ProgressLoaded") == true or not waitsForSave())
+	then
+		task.spawn(player.LoadCharacter, player)
+	end
+end
+
+local function onCharacterAdded(player: Player, character: Model)
+	local respawning = false
+	local function respawnLater()
+		if respawning then
+			return
 		end
+		respawning = true
+		task.wait(Players.RespawnTime)
+		if player.Parent and (player.Character == character or player.Character == nil) then
+			player:LoadCharacter()
+		end
+	end
+	-- Removed without dying (destroyed, fell out of the world).
+	character.AncestryChanged:Connect(function()
+		if character.Parent == nil and player.Character == character then
+			task.spawn(respawnLater)
+		end
+	end)
+	local humanoid = character:WaitForChild("Humanoid", 30)
+	if not humanoid or not humanoid:IsA("Humanoid") then
+		return
+	end
+	humanoid.Died:Once(respawnLater)
+	if humanoid.Health <= 0 then
+		task.spawn(respawnLater)
+	end
+end
+
+local function watchPlayer(player: Player)
+	player:GetAttributeChangedSignal("ProgressLoaded"):Connect(function()
+		trySpawn(player)
+	end)
+	player.CharacterAdded:Connect(function(character)
+		onCharacterAdded(player, character)
+	end)
+	trySpawn(player)
+	-- In case SaveSystem never starts: try again once the grace is over.
+	task.delay(SAVE_GRACE + 1, trySpawn, player)
+end
+
+local function letPlayersSpawn()
+	for _, player in Players:GetPlayers() do
+		trySpawn(player)
 	end
 end
 
@@ -131,6 +199,11 @@ end
 function World.start()
 	local folder = solarSystem
 	assert(folder, "World.init must run first")
+
+	Players.PlayerAdded:Connect(watchPlayer)
+	for _, player in Players:GetPlayers() do
+		watchPlayer(player)
+	end
 
 	-- LightingSystem.init has set the time of day by now, which decides the
 	-- sun direction and so where every body sits.

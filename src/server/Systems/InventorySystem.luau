@@ -9,7 +9,8 @@
 -- The equipped item (the one in the selected slot, if you have at least
 -- one) is shown in the character's right hand for everyone.
 --
--- Not saved yet: leaving the game empties the backpack.
+-- Saved with the rest of the progress (SaveSystem, through exportSave and
+-- importSave).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +26,7 @@ local DevSystem = require(script.Parent.DevSystem)
 local Gameplay = script.Parent.Parent:WaitForChild("Gameplay")
 local HeldItemModels = require(Gameplay:WaitForChild("HeldItemModels"))
 local PlayerCheck = require(Gameplay:WaitForChild("PlayerCheck"))
+local SaveData = require(Gameplay:WaitForChild("SaveData"))
 
 local HOTBAR_SIZE = 5
 local MAX_COUNT = 9999 -- per id
@@ -326,6 +328,43 @@ function InventorySystem.clear(player: Player)
 end
 
 ----------------------------------------------------------------------------
+-- Saving (SaveSystem)
+----------------------------------------------------------------------------
+
+-- What to save for the player, or nil when they have no backpack.
+function InventorySystem.exportSave(player: Player): Snapshot?
+	local state = states[player]
+	return if state then snapshot(state) else nil
+end
+
+local onPlayerAdded: (Player) -> ()
+
+-- Replaces the backpack with saved data. Unknown ids are dropped. Does not
+-- fire `changed`: nothing was collected, it was already there.
+function InventorySystem.importSave(player: Player, data: unknown)
+	onPlayerAdded(player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local saved: { [string]: any } = if typeof(data) == "table" then data :: any else {}
+	state.counts = SaveData.counts(saved.counts, MAX_COUNT, GameData.isThing)
+	local hotbar = table.create(HOTBAR_SIZE, "")
+	if typeof(saved.hotbar) == "table" then
+		for slot = 1, HOTBAR_SIZE do
+			local id = (saved.hotbar :: { any })[slot]
+			if typeof(id) == "string" and state.counts[id] and not table.find(hotbar, id) then
+				hotbar[slot] = id
+			end
+		end
+	end
+	state.hotbar = hotbar
+	state.selected = SaveData.integer(saved.selected, 1, HOTBAR_SIZE, 1)
+	updateEquipped(player, state)
+	queueSync(player, state)
+end
+
+----------------------------------------------------------------------------
 -- Remotes
 ----------------------------------------------------------------------------
 
@@ -408,8 +447,8 @@ local function onCharacterAdded(player: Player, character: Model)
 	end
 end
 
-local function onPlayerAdded(player: Player)
-	if states[player] then
+function onPlayerAdded(player: Player)
+	if states[player] or player.Parent == nil then
 		return
 	end
 	local state: State = {
@@ -443,7 +482,12 @@ local function onPlayerRemoving(player: Player)
 	if not state then
 		return
 	end
-	states[player] = nil
+	-- Deferred, so SaveSystem can still read the backpack on its way out.
+	task.defer(function()
+		if states[player] == state then
+			states[player] = nil
+		end
+	end)
 	clearHeld(state)
 	local connection = state.characterConnection
 	if connection then

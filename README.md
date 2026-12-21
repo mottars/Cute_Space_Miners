@@ -36,6 +36,14 @@ O código fica aqui no GitHub e é enviado para o Studio pelo **Rojo**.
 Alternativa sem o plugin: `rojo build -o CuteSpaceMiners.rbxlx` e abra esse
 arquivo no Studio.
 
+### Progresso salvo no Studio
+
+O jogo salva os pontos e o progresso de cada conta (DataStore). No Studio
+isso só funciona com o lugar **publicado** e com **Game Settings → Security →
+Enable Studio Access to API Services** ligado. Sem isso o jogo roda normal e
+avisa que o progresso não está sendo salvo. O Studio usa um save separado do
+jogo publicado. `/salvar` salva na hora e `/zerar` começa do zero.
+
 ## Controles (por enquanto)
 
 | Ação | Teclado e mouse | Controle |

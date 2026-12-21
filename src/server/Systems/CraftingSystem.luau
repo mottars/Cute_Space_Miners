@@ -31,6 +31,7 @@ local World = require(script.Parent.World)
 
 local Gameplay = script.Parent.Parent:WaitForChild("Gameplay")
 local PlayerCheck = require(Gameplay:WaitForChild("PlayerCheck"))
+local SaveData = require(Gameplay:WaitForChild("SaveData"))
 local Prompts = require(Gameplay:WaitForChild("Prompts"))
 local StationModels = require(Gameplay:WaitForChild("StationModels"))
 local Stations = require(Gameplay:WaitForChild("Stations"))
@@ -142,18 +143,11 @@ local function isInsideHome(position: Vector3): boolean
 	return false
 end
 
-local function placeStation(player: Player, root: BasePart, item: GameData.Item)
+local function buildStation(player: Player, item: GameData.Item, cframe: CFrame)
 	local byOwner = placed[player.UserId]
 	if not byOwner then
 		byOwner = {}
 		placed[player.UserId] = byOwner
-	end
-	local cframe = placementFor(root)
-	local existing = byOwner[item.id]
-	if existing and existing.Parent then
-		existing:PivotTo(cframe)
-		NotifySystem.send(player, `Você mudou {item.name} de lugar.`, "info")
-		return
 	end
 	local model = StationModels.build(item.id, `{item.name} de {player.DisplayName}`)
 	model.Name = `{item.id}_{player.UserId}`
@@ -164,6 +158,77 @@ local function placeStation(player: Player, root: BasePart, item: GameData.Item)
 	-- Tagged last, so the attributes are there when the prompt is added.
 	CollectionService:AddTag(model, Tags.Station)
 	byOwner[item.id] = model
+end
+
+local function placeStation(player: Player, root: BasePart, item: GameData.Item)
+	local cframe = placementFor(root)
+	local byOwner = placed[player.UserId]
+	local existing = if byOwner then byOwner[item.id] else nil
+	if existing and existing.Parent then
+		existing:PivotTo(cframe)
+		NotifySystem.send(player, `Você mudou {item.name} de lugar.`, "info")
+		return
+	end
+	buildStation(player, item, cframe)
+end
+
+local function removeStations(userId: number)
+	local byOwner = placed[userId]
+	placed[userId] = nil
+	if byOwner then
+		for _, model in byOwner do
+			model:Destroy()
+		end
+	end
+end
+
+----------------------------------------------------------------------------
+-- Saving (SaveSystem): where each of the player's workstations stands
+----------------------------------------------------------------------------
+
+local MAX_STATION_DISTANCE = 30000 -- studs from the origin (terrain limit)
+
+export type SavedStation = { id: string, cframe: { number } }
+
+function CraftingSystem.exportSave(player: Player): { SavedStation }
+	local list: { SavedStation } = {}
+	local byOwner = placed[player.UserId]
+	if byOwner then
+		for id, model in byOwner do
+			if model.Parent then
+				table.insert(list, { id = id, cframe = SaveData.fromCFrame(model:GetPivot()) })
+			end
+		end
+	end
+	table.sort(list, function(a: SavedStation, b: SavedStation): boolean
+		return a.id < b.id
+	end)
+	return list
+end
+
+-- Builds the saved workstations again where they stood. Call once the world
+-- is built.
+function CraftingSystem.importSave(player: Player, data: unknown)
+	removeStations(player.UserId)
+	if typeof(data) ~= "table" or player.Parent == nil then
+		return
+	end
+	for _, entry in data :: { any } do
+		if typeof(entry) ~= "table" or typeof(entry.id) ~= "string" then
+			continue
+		end
+		local item = GameData.items[entry.id]
+		local cframe = SaveData.toCFrame(entry.cframe, MAX_STATION_DISTANCE)
+		local byOwner = placed[player.UserId]
+		if
+			item
+			and item.category == "estacao"
+			and cframe
+			and not (byOwner and byOwner[item.id])
+		then
+			buildStation(player, item, cframe)
+		end
+	end
 end
 
 ----------------------------------------------------------------------------
@@ -292,15 +357,16 @@ function CraftingSystem.init()
 	Net.event("Crafting.Craft").OnServerEvent:Connect(onCraft)
 	getStationsFolder()
 
-	-- No saving yet: a player's stations go away with them.
+	-- A player's stations go away with them (SaveSystem keeps where they
+	-- stood). Deferred, so SaveSystem can still read them on its way out.
 	Players.PlayerRemoving:Connect(function(player)
-		local byOwner = placed[player.UserId]
-		placed[player.UserId] = nil
-		if byOwner then
-			for _, model in byOwner do
-				model:Destroy()
+		local userId = player.UserId
+		task.defer(function()
+			local current = Players:GetPlayerByUserId(userId)
+			if not current or current == player then
+				removeStations(userId)
 			end
-		end
+		end)
 	end)
 end
 

@@ -10,7 +10,8 @@
 --   feat      do something a number of times (KnowledgeSystem.addFeat)
 -- A science is only learned when every science in `requires` is known.
 --
--- Not saved yet: leaving the game forgets everything.
+-- Saved with the rest of the progress (SaveSystem, through exportSave and
+-- importSave).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,6 +29,7 @@ local World = require(script.Parent.World)
 
 local Gameplay = script.Parent.Parent:WaitForChild("Gameplay")
 local PlayerCheck = require(Gameplay:WaitForChild("PlayerCheck"))
+local SaveData = require(Gameplay:WaitForChild("SaveData"))
 local Prompts = require(Gameplay:WaitForChild("Prompts"))
 local Stations = require(Gameplay:WaitForChild("Stations"))
 
@@ -408,7 +410,7 @@ end
 ----------------------------------------------------------------------------
 
 local function onPlayerAdded(player: Player)
-	if states[player] then
+	if states[player] or player.Parent == nil then
 		return
 	end
 	local state: State = {
@@ -423,7 +425,60 @@ local function onPlayerAdded(player: Player)
 end
 
 local function onPlayerRemoving(player: Player)
-	states[player] = nil
+	-- Deferred, so SaveSystem can still read the sciences on its way out.
+	local state = states[player]
+	task.defer(function()
+		if states[player] == state then
+			states[player] = nil
+		end
+	end)
+end
+
+----------------------------------------------------------------------------
+-- Saving (SaveSystem)
+----------------------------------------------------------------------------
+
+export type SaveSnapshot = {
+	known: { string },
+	feats: { [string]: number },
+	seen: { string },
+	pending: { string },
+}
+
+function KnowledgeSystem.exportSave(player: Player): SaveSnapshot?
+	local state = states[player]
+	if not state then
+		return nil
+	end
+	return {
+		known = SaveData.list(state.known),
+		feats = table.clone(state.feats),
+		seen = SaveData.list(state.seen),
+		pending = SaveData.list(state.pending),
+	}
+end
+
+local function isScience(id: string): boolean
+	return GameData.sciences[id] ~= nil
+end
+
+-- Replaces what the player knows with saved data, quietly (no `learned`
+-- signals: these are not new). Unknown ids are dropped.
+function KnowledgeSystem.importSave(player: Player, data: unknown)
+	onPlayerAdded(player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local saved: { [string]: any } = if typeof(data) == "table" then data :: any else {}
+	state.known = SaveData.set(saved.known, isScience)
+	state.feats = SaveData.counts(saved.feats, MAX_FEAT)
+	state.seen = SaveData.set(saved.seen, GameData.isThing)
+	state.pending = SaveData.set(saved.pending, isScience)
+	for id in state.known do
+		state.pending[id] = nil
+	end
+	queueSync(player, state)
 end
 
 local canRequestSync = Net.rateLimiter(1)
