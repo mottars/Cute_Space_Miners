@@ -230,6 +230,32 @@ núcleos também `Shielded` e `Broken`; os robôs dos planetas também
 - `ScoreSystem.award(player, chave, pontos, motivo)` (uma vez por chave),
   `add(player, pontos, motivo)`, `get(player)`, `changed: Signal<Player, number>`.
 
+**Progresso salvo** (`Systems/SaveSystem`, `Gameplay/SaveData`)
+
+- Um DataStore (`Progresso_v1`; no Studio `Progresso_Studio_v1`, para os
+  testes nunca mexerem nos saves de verdade), uma chave por jogador
+  (`player_<UserId>`), sempre com `UpdateAsync`. Guarda pontos, mochila e
+  barra, ciências e feitos, a missão atual e onde estão as bancadas da casa.
+  A história do servidor (Escavador, poluição) não é salva.
+- Cada sistema salvo tem `exportSave(player)` (tabela simples, só JSON) e
+  `importSave(player, dados)` (aceita qualquer coisa: descarta ids que não
+  existem mais e números fora da faixa, sem disparar sinais como `learned`).
+  Um sistema novo que precise salvar algo segue o mesmo par e entra em
+  `SaveSystem` (`snapshotOf` e `apply`).
+- No `PlayerRemoving`, esses sistemas soltam o estado do jogador com
+  `task.defer`, para o `SaveSystem` ainda conseguir ler tudo na saída.
+- Trava de sessão: quem carrega grava `lock = { session, time }`; outro
+  servidor espera até 40 s a trava sair e depois assume. O servidor que
+  perdeu a trava para de salvar aquele jogador. Salva a cada 60 s, na saída
+  e no `BindToClose`.
+- O personagem só nasce quando o progresso chegou: o `World` deixa
+  `CharacterAutoLoads` desligado e chama `LoadCharacter` quando o atributo
+  `ProgressLoaded` do jogador fica verdadeiro (e também renasce depois de
+  morrer). Se o save não puder ser lido num servidor de verdade, o jogador
+  é convidado a entrar de novo, nunca joga com um perfil vazio.
+- Mudou o formato? Aumente `CURRENT_VERSION` e escreva a migração em
+  `MIGRATIONS`.
+
 **Robôs dos planetas** (`Systems/RobotSystem`, `src/server/Robots/`)
 
 - Cada corpo de `Robots/Catalog` (todos menos a Terra) tem acampamentos de
@@ -313,6 +339,9 @@ com M, D-pad para baixo ou o botão Mapa.
 
 Pontos: `/pontos` mostra os seus pontos e o placar do servidor.
 
+Progresso: `/salvar` salva agora; `/zerar` apaga o seu progresso salvo (do
+Studio) e começa do zero.
+
 Robôs: `/robos` lista os robôs e o nível de cada corpo; `/robo [tipo] [nível]`
 cria um robô de teste na sua frente (sem tipo, o do corpo onde você está).
 
@@ -338,7 +367,5 @@ rodando `python3 tools/validate_data.py` depois.
 
 ## Ainda não existe
 
-- Salvar o progresso (DataStore). Por enquanto, sair do jogo zera tudo,
-  inclusive os pontos.
 - Órbitas e voo de foguete (etapa do foguete).
 - Fases de ritmo.

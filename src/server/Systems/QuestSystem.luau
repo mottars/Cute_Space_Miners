@@ -20,7 +20,8 @@
 --      QuestSystem.currentStep(player) -> string?,
 --      QuestSystem.complete(player, stepId) -> boolean,
 --      QuestSystem.setStep(player, index),
---      QuestSystem.stepCompleted (Signal<Player, string>)
+--      QuestSystem.stepCompleted (Signal<Player, string>),
+--      QuestSystem.exportSave(player) / importSave(player, data) (SaveSystem)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,6 +36,9 @@ local Nature = require(StoryLib:WaitForChild("Nature"))
 local Optional = require(StoryLib:WaitForChild("Optional"))
 local Quests = require(StoryLib:WaitForChild("Quests"))
 local Types = require(StoryLib:WaitForChild("Types"))
+
+local Gameplay = script.Parent.Parent:WaitForChild("Gameplay")
+local SaveData = require(Gameplay:WaitForChild("SaveData"))
 
 local DevSystem = require(script.Parent:WaitForChild("DevSystem"))
 local EnemySystem = require(script.Parent:WaitForChild("EnemySystem"))
@@ -323,7 +327,7 @@ local function onAnimalHealed(_animal: Instance, position: Vector3)
 end
 
 local function onPlayerAdded(player: Player)
-	if states[player] then
+	if states[player] or player.Parent == nil then
 		return
 	end
 	local state: State = {
@@ -336,6 +340,59 @@ local function onPlayerAdded(player: Player)
 		beatColossal = false,
 	}
 	states[player] = state
+	publish(player, state)
+end
+
+----------------------------------------------------------------------------
+-- Saving (SaveSystem)
+----------------------------------------------------------------------------
+
+export type SaveSnapshot = {
+	step: string, -- the step id, so reordering the steps keeps the place
+	index: number,
+	progress: number,
+	heals: number,
+	drones: number,
+	given: { string },
+	taught: { string },
+	beatColossal: boolean,
+}
+
+function QuestSystem.exportSave(player: Player): SaveSnapshot?
+	local state = states[player]
+	if not state then
+		return nil
+	end
+	local step = stepAt(state.index)
+	return {
+		step = if step then step.id else "",
+		index = state.index,
+		progress = state.progress,
+		heals = state.heals,
+		drones = state.drones,
+		given = SaveData.list(state.given),
+		taught = SaveData.list(state.taught),
+		beatColossal = state.beatColossal,
+	}
+end
+
+function QuestSystem.importSave(player: Player, data: unknown)
+	onPlayerAdded(player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local saved: { [string]: any } = if typeof(data) == "table" then data :: any else {}
+	local total = #Quests.steps
+	local index = if typeof(saved.step) == "string" then Quests.indexOf[saved.step] else nil
+	state.index = index or SaveData.integer(saved.index, 1, total, 1)
+	state.progress = SaveData.integer(saved.progress, 0, 1000000, 0)
+	state.heals = SaveData.integer(saved.heals, 0, 1000000, 0)
+	state.drones = SaveData.integer(saved.drones, 0, 1000000, 0)
+	state.given = SaveData.set(saved.given)
+	state.taught = SaveData.set(saved.taught)
+	state.beatColossal = saved.beatColossal == true
+		or state.index > (Quests.indexOf.derrotar_colossal or math.huge)
 	publish(player, state)
 end
 
@@ -363,7 +420,13 @@ end
 function QuestSystem.start()
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		states[player] = nil
+		-- Deferred, so SaveSystem can still read the quest on its way out.
+		local state = states[player]
+		task.defer(function()
+			if states[player] == state then
+				states[player] = nil
+			end
+		end)
 	end)
 	for _, player in Players:GetPlayers() do
 		onPlayerAdded(player)

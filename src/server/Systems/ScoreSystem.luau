@@ -12,12 +12,13 @@
 --   the first drone, the first robot of each body, its chief
 --   the Escavador Colossal            100 the first time, 25 for helping again
 --
--- There is no saving yet (no DataStore): the points start over when the
--- player leaves, like the rest of the progress.
+-- Saved with the rest of the progress (SaveSystem), so a key scored in an
+-- earlier session does not score again.
 --
 -- API: ScoreSystem.award(player, key, points, reason) -> boolean (once per key),
 --      ScoreSystem.add(player, points, reason), ScoreSystem.get(player) -> number,
---      ScoreSystem.changed (Signal<Player, number>)
+--      ScoreSystem.changed (Signal<Player, number>),
+--      ScoreSystem.exportSave(player) / importSave(player, data) (SaveSystem)
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -36,6 +37,9 @@ local NotifySystem = require(script.Parent:WaitForChild("NotifySystem"))
 local QuestSystem = require(script.Parent:WaitForChild("QuestSystem"))
 local StorySystem = require(script.Parent:WaitForChild("StorySystem"))
 local World = require(script.Parent:WaitForChild("World"))
+
+local Gameplay = script.Parent.Parent:WaitForChild("Gameplay")
+local SaveData = require(Gameplay:WaitForChild("SaveData"))
 
 -- Tuning
 local SCIENCE_BASE = 10
@@ -277,7 +281,7 @@ end
 ----------------------------------------------------------------------------
 
 local function onPlayerAdded(player: Player)
-	if states[player] then
+	if states[player] or player.Parent == nil then
 		return
 	end
 	local stats = Instance.new("Folder")
@@ -294,6 +298,49 @@ local function onPlayerAdded(player: Player)
 		stats = stats,
 	}
 	player:SetAttribute("Score", 0)
+end
+
+----------------------------------------------------------------------------
+-- Saving (SaveSystem)
+----------------------------------------------------------------------------
+
+local MAX_POINTS = 2 ^ 31 - 1 -- what an IntValue holds
+
+export type SaveSnapshot = {
+	points: number,
+	places: number,
+	awarded: { string },
+}
+
+function ScoreSystem.exportSave(player: Player): SaveSnapshot?
+	local state = states[player]
+	if not state then
+		return nil
+	end
+	return {
+		points = state.points,
+		places = state.places,
+		awarded = SaveData.list(state.awarded),
+	}
+end
+
+-- Replaces the player's score with saved data (call after
+-- KnowledgeSystem.importSave, so the Ciências column is right).
+function ScoreSystem.importSave(player: Player, data: unknown)
+	onPlayerAdded(player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local saved: { [string]: any } = if typeof(data) == "table" then data :: any else {}
+	state.points = SaveData.integer(saved.points, 0, MAX_POINTS, 0)
+	state.places = SaveData.integer(saved.places, 0, 10000, 0)
+	state.awarded = SaveData.set(saved.awarded)
+	setStat(state, "Pontos", state.points)
+	setStat(state, "Lugares", state.places)
+	setStat(state, "Ciências", #KnowledgeSystem.getKnown(player))
+	player:SetAttribute("Score", state.points)
+	ScoreSystem.changed:Fire(player, state.points)
 end
 
 function ScoreSystem.init()
@@ -320,7 +367,13 @@ end
 function ScoreSystem.start()
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		states[player] = nil
+		-- Deferred, so SaveSystem can still read the score on its way out.
+		local state = states[player]
+		task.defer(function()
+			if states[player] == state then
+				states[player] = nil
+			end
+		end)
 	end)
 	for _, player in Players:GetPlayers() do
 		onPlayerAdded(player)
